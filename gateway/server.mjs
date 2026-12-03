@@ -41,7 +41,7 @@ const tools=[
     device_id:{type:"string",description:"Optional discovered device ID; omit when exactly one device connected"},
     run_id:{type:"integer",description:"Optional successful main-branch GitHub Actions run ID; defaults to latest successful run"}},["repository"])},
  {name:"maincreate_assets",title:"Transfer bounded assets",description:"List, upload in ordered base64 chunks, finish with optional sha256 verification or read artifacts in chunks. Files are isolated in Main{Create} storage; no filesystem paths.",
-  annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","begin","chunk","finish","get"]},job_id:idField,
+  annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","begin","chunk","finish","get","view_image"]},job_id:idField,
    asset_id:idField,name:textField,size:{type:"integer"},mime:textField,offset:{type:"integer"},
    length:{type:"integer"},content_base64:textField,sha256:textField})}
 ];
@@ -67,6 +67,23 @@ async function legacy(name,args){
    body:JSON.stringify({framework:args.framework,os:args.os,arch:args.arch})});
  }
  throw new Error("Unknown tool");
+}
+async function viewCameraImage(args){
+ if(typeof args.asset_id!=="string"||!/^[a-f0-9]{32}$/.test(args.asset_id))throw new Error("Valid image asset ID required");
+ const read=(offset)=>get("/api/internal/fabric",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+serviceToken},body:JSON.stringify({tool:"maincreate_assets",arguments:{action:"get",asset_id:args.asset_id,offset}})});
+ const first=await read(0), a=first.asset;
+ if(!a||a.mime!=="image/jpeg"||!a.complete||a.size<4||a.size>4*1024*1024)throw new Error("Expected a completed bounded JPEG");
+ const chunks=[];let part=first,offset=0;
+ for(let i=0;i<100;i++){
+  const bytes=Buffer.from(part.content_base64,"base64");
+  if(part.asset?.id!==a.id||part.offset!==offset||bytes.length<1||part.next_offset!==offset+bytes.length||part.next_offset>a.size)throw new Error("Invalid image chunk");
+  chunks.push(bytes);offset=part.next_offset;
+  if(offset===a.size)break;
+  part=await read(offset);
+ }
+ const data=Buffer.concat(chunks);
+ if(data.length!==a.size||createHash("sha256").update(data).digest("hex")!==a.sha256||data[0]!==255||data[1]!==216||data[data.length-2]!==255||data[data.length-1]!==217)throw new Error("Image verification failed");
+ return {asset:a,image:data.toString("base64")};
 }
 async function call(name,args){
  if(name==="maincreate_deploy_firmware"){
@@ -104,7 +121,12 @@ async function processMessage(message){
    if(!tools.some(t=>t.name===name)&&!legacyNames.includes(name))
     return error(id,-32602,"Unknown tool");
    try{
-    const result=await call(name,message.params?.arguments||{});
+    const args=message.params?.arguments||{};
+    if(name==="maincreate_assets"&&args.action==="view_image"){
+     const result=await viewCameraImage(args);
+     return ok(id,{content:[{type:"text",text:JSON.stringify(result.asset)},{type:"image",mimeType:"image/jpeg",data:result.image}],structuredContent:{asset:result.asset},isError:false});
+    }
+    const result=await call(name,args);
     return ok(id,{content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result,isError:false});
    }catch(e){
     return ok(id,{content:[{type:"text",text:"Request rejected: "+e.message}],isError:true});
