@@ -487,5 +487,37 @@
         "capability": "camera.observe"
       }
     ]
+  },
+  {
+    "id": "sdk.camera.install",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "host-modify",
+    "state": "available",
+    "description": "Install fixed camera backend packages in a managed environment on Linux. DepthAI 3.13.0 or generic UVC FFmpeg.",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "backend": {
+          "type": "string",
+          "enum": [
+            "depthai",
+            "uvc"
+          ]
+        }
+      },
+      "required": [
+        "backend"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "sdk.camera.install"
+      }
+    ]
   }
 ]
