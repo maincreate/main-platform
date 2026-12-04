@@ -1531,7 +1531,7 @@ export async function localRoute(req) {
           runner.lastSeen=new Date().toISOString();save(s);
           if(process.env.MAIN_ENABLE_FABRIC_EXECUTION==="0")return reply({job:null,executionEnabled:false});
           const caps=b.capabilities;
-          if(caps!==undefined&&(!Array.isArray(caps)||caps.length>12||
+          if(caps!==undefined&&(!Array.isArray(caps)||caps.length>64||
              !caps.every(v=>typeof v==="string"&&/^[a-z][a-z0-9_.]{2,80}$/.test(v))))
             return deny(422,"Invalid executor capability filter");
           if(pendingHostUpgrade(s,runner.id))return reply({job:null,executionEnabled:true,hostUpgradePending:true});
