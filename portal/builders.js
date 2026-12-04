@@ -49,21 +49,21 @@ function builderSignals(host){
   host:{level:reachable?"good":"bad",text:reachable?"Reachable":"Not reachable"},
   software:!reachable?{level:"unknown",text:"Unavailable while offline"}:
    sw.error||!host.managedHost?{level:"bad",text:"Software communication error"}:
-   sw.updateAvailable?{level:"warn",text:"Update available"}:
-   sw.upToDate===true?{level:"good",text:"Installed · up to date"}:
-   {level:"unknown",text:"Installed · version unverified"},
+   sw.updateAvailable?{level:"warn",text:(sw.version?"v"+sw.version+" · ":"")+"Update available",detail:"Target: v"+(sw.expectedVersion||"unknown")}:
+   sw.upToDate===true?{level:"good",text:sw.version?"v"+sw.version:"Installed",detail:"Up to date"}:
+   {level:"unknown",text:sw.version?"v"+sw.version:"Version unknown",detail:"Installed · version unverified"},
   github:!host.githubRunnerName?{level:"bad",text:"Not registered"}:
    !runner?{level:"warn",text:"Registered · GitHub check unavailable"}:
    runner.status!=="online"?{level:"warn",text:"Registered · "+runner.status}:
    {level:"good",text:"Registered · "+(runner.busy?"busy":"online")},
   fabric:!reachable?{level:"unknown",text:"Host offline"}:
-   host.fabricReady?{level:"good",text:"Ready · "+(host.executorCapabilities||[]).join(", ")}:
+   host.fabricReady?{level:"good",text:"Ready",detail:(host.executorCapabilities||[]).map(c=>"• "+c).join("\n")}:
    {level:"warn",text:"Connected · executor unavailable"}
  };
 }
 function statusSignal(kind,label,signal){
  const wrap=el("span",undefined,"maincreate-builder-signal maincreate-signal-"+signal.level);
- wrap.title=label+": "+signal.text;wrap.setAttribute("aria-label",label+": "+signal.text);
+ wrap.title=label+": "+signal.text+(signal.detail?"\n"+signal.detail:"");wrap.setAttribute("aria-label",wrap.title);if(signal.detail)wrap.tabIndex=0;
  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
  for(const [key,val] of Object.entries({viewBox:"0 0 24 24",width:"19",height:"19",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"}))svg.setAttribute(key,val);
  const paths={server:["M4 3h16a1 1 0 0 1 1 1v6H3V4a1 1 0 0 1 1-1Z","M3 14h18v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6Z","M7 7h.01","M7 18h.01"],tools:["M14.7 6.3 17.7 3.3 20.7 6.3 17.7 9.3","M3 21l8.8-8.8","M4 4l16 16","M7 4 4 7"],github:["M9 19c-4.5 1.4-4.5-2.5-6.5-3","M9 22v-3.1c-3.4-.9-5-3-5-6.5 0-1.6.5-3 1.4-4.1-.3-1.1-.4-2.5.2-3.8 1.6 0 2.7.7 3.5 1.4a13 13 0 0 1 6 0c.8-.7 1.9-1.4 3.5-1.4.6 1.3.5 2.7.2 3.8.9 1.1 1.4 2.5 1.4 4.1 0 3.5-1.6 5.6-5 6.5V22"]};
