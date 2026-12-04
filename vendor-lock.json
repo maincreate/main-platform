@@ -1,7 +1,7 @@
 {
   "builders": {
     "repository": "https://github.com/maincreate/main-builders",
-    "revision": "a2429409a53f16780467a31e427649010f8d4bd5",
+    "revision": "648ebb150b51d0ec0fc1ab8d4f2ca838a9d31864",
     "paths": [
       "host",
       "runner",
