@@ -1231,6 +1231,7 @@ export async function localRoute(req) {
               executorCapabilities:r.fabricCapabilities||[],
               labels:r.labels||["maincreate-"+r.os,"maincreate-"+r.arch],packages:r.packages||[],
               githubRunnerName:r.githubRunnerName||null,managedHost:r.managedHost||null,
+              webClient:r.webClient?{...r.webClient,status:Date.now()-Date.parse(r.webClient.observedAt)<120000?r.webClient.status:"offline"}:null,
               software:{
                version:r.hostVersion||null,
                expectedVersion:HOST_RELEASE,
@@ -1486,6 +1487,10 @@ export async function localRoute(req) {
       const runner=s.runners.find(x=>x.id===b.id && equal(x.tokenHash, digest(token)));
       if(!runner)return deny(401,"Invalid runner token");
       runner.lastSeen=new Date().toISOString();
+      if(b.webClient&&["online","offline","disabled","error"].includes(b.webClient.status)){
+       const address=typeof b.webClient.address==="string"&&/^https:\/\/[a-zA-Z0-9.-]+:[0-9]{1,5}$/.test(b.webClient.address)?b.webClient.address:null;
+       runner.webClient={status:b.webClient.status,address,error:typeof b.webClient.error==="string"?b.webClient.error.slice(0,200):null,observedAt:runner.lastSeen};
+      }
       if(typeof b.hostVersion==="string"&&/^\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?$/.test(b.hostVersion)){
        runner.hostVersion=b.hostVersion;
        runner.hostVersionObservedAt=runner.lastSeen;
