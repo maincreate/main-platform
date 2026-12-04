@@ -488,7 +488,7 @@ function renderBuilders(){
   (!search||[host.name,host.os,host.arch,...(host.packages||[]).map(p=>p.name)].join(" ").toLowerCase().includes(search)));
  if(!shown.length){holder.append(el("p","No builders match this filter."));return}
  const table=el("table",undefined,"inventory-table"),head=el("tr");
- for(const label of ["Hostname","Platform","Build Host","Main{Create} Software","GitHub Registration","Fabric Jobs","Toolchains","Status","Actions"])head.append(el("th",label));
+ for(const label of ["Hostname","Platform","Build Host","Main{Create} Software","GitHub Registration","Fabric Jobs","Web Client","Toolchains","Status","Actions"])head.append(el("th",label));
  const thead=el("thead");thead.append(head);table.append(thead);const tbody=el("tbody");
  for(const {host,signals,health} of shown){
   const tr=el("tr");
@@ -496,6 +496,11 @@ function renderBuilders(){
   for(const [kind,label,signal] of [["server","Build Host",signals.host],["tools","Main{Create} Software",signals.software],["github","GitHub Runner Registration",signals.github],["tools","Fabric Job Executor",signals.fabric]]){
    const cell=el("td");cell.append(statusSignal(kind,label,signal));tr.append(cell);
   }
+  const web=el("td"),client=host.webClient;
+  if(client?.status==="online"&&currentState(host)==="online"&&/^https:\/\/[a-zA-Z0-9.-]+:[0-9]{1,5}$/.test(client.address||"")){
+   const link=el("a","Online · Open");link.href=client.address;link.target="_blank";link.rel="noopener noreferrer";link.title=client.address;web.append(link);
+  }else{web.textContent=client?.status==="disabled"?"Disabled":client?.status==="error"?"Error":client?"Offline":"Unavailable";web.title=client?.error||client?.observedAt||"No web client report";}
+  tr.append(web);
   const tools=el("td"),packages=host.packages||[];
   const software=packages.filter(p=>["arduino-cli","esp-idf","android-sdk","adb"].includes(p.name));
   const tags=el("div",undefined,"mc-software-tags");
