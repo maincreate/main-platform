@@ -324,18 +324,17 @@ export function findDeploymentEvidence({runnerId,port,mac,sourceJobId}){
    j.status==="completed"&&j.runnerId===runnerId&&
    j.parameters?.port===port&&j.parameters?.expected_mac===mac)
   .sort((a,b)=>String(b.completedAt).localeCompare(String(a.completedAt)));
- const backup=eligible("firmware.esp_idf.backup");
  const security=eligible("firmware.esp_idf.security_preflight");
- let reason="No matching, recent, fully verified 16MB backup and security report";
- for(const b of backup)for(const sec of security){
+ let reason="No matching recent security report";
+ for(const sec of security){
   const synthetic={id:uid(),capability:"firmware.esp_idf.flash",
    runnerId,status:"awaiting_approval",parameters:{
     port,expected_mac:mac,source_job_id:sourceJobId,
-    backup_job_id:b.id,security_job_id:sec.id}};
+    security_job_id:sec.id}};
   try{
    verifyFlashEvidence({flashJob:synthetic,jobs:s.jobs,assets:s.assets,
     readAsset:a=>readFileSync(assetFile(a.id))});
-   return {backup_job_id:b.id,security_job_id:sec.id,source_job_id:source.id,
+   return {security_job_id:sec.id,source_job_id:source.id,
     port,expected_mac:mac};
   }catch(e){reason=e.message;}
  }
