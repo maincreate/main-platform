@@ -435,8 +435,8 @@ export function agentAsset(runner,args){
  if(args.action==="finish")return finishAsset(args);
  throw error(422,"Invalid runner asset action");
 }
-export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,images,sourceSha256}){
- if(repository!=="BuilderBench/esp32-expression"||
+export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,images,sourceSha256,framework="arduino-esp32",frameworkVersion="3.2.0"}){
+ if(! /^[\w.-]+\/[\w.-]+$/.test(repository||"")||
   !/^[a-f0-9]{40}$/.test(revision||"")||
   !Number.isSafeInteger(runId)||runId<1||
   !/^[a-f0-9]{64}$/.test(sourceSha256||""))
@@ -451,7 +451,7 @@ export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,
  }
  const s=store();
  const duplicate=s.jobs.find(j=>j.capability==="firmware.esp_idf.import_build"&&
-   j.parameters?.repository===repository&&j.parameters?.run_id===runId);
+   j.parameters?.repository===repository&&j.parameters?.run_id===runId&&j.runnerId===runnerId);
  if(duplicate){
   if(duplicate.status!=="completed"||duplicate.parameters.revision!==revision)
    throw error(409,"Conflicting or incomplete firmware source import");
@@ -464,7 +464,7 @@ export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,
   status:"running",createdAt:now,startedAt:now,approvedAt:null,completedAt:null,
   logs:"",assetIds:[],error:null};
  s.jobs.push(job);save(s);
- const manifest={schema:1,job_id:id,framework:"arduino-esp32",framework_version:"3.2.0",
+ const manifest={schema:1,job_id:id,framework,framework_version:frameworkVersion,
   target:"esp32s3",source_sha256:sourceSha256,
   files:expected.map(name=>({name,size:images[name].length,sha256:sha(images[name])}))};
  const payloads=[...expected.map(name=>({name,mime:"application/octet-stream",bytes:images[name]})),
