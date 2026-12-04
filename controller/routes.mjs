@@ -1498,7 +1498,7 @@ export async function localRoute(req) {
         runner.upgrade.phase='completed';runner.upgrade.completedAt=runner.lastSeen;
        }
       }
-      if(Array.isArray(b.fabricCapabilities)&&b.fabricCapabilities.length<=12&&
+      if(Array.isArray(b.fabricCapabilities)&&b.fabricCapabilities.length<=64&&
        b.fabricCapabilities.every(v=>typeof v==="string"&&/^[a-z][a-z0-9_.]{2,80}$/.test(v))){
         runner.fabricCapabilities=[...new Set(b.fabricCapabilities)];
         runner.fabricObservedAt=runner.lastSeen;
