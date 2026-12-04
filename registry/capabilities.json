@@ -402,5 +402,122 @@
       "additionalProperties": false
     },
     "steps": []
+  },
+  {
+    "id": "camera.discover",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "read",
+    "state": "available",
+    "description": "Discover local UVC nodes and configured DepthAI cameras",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "camera.discover"
+      }
+    ]
+  },
+  {
+    "id": "camera.snapshot",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "read",
+    "state": "available",
+    "description": "Capture one private JPEG from a selected local camera",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "camera_id": {
+          "type": "string",
+          "pattern": "^(?:depthai:[A-Za-z0-9]{1,64}|uvc:video[0-9]{1,5})$"
+        }
+      },
+      "required": [
+        "camera_id"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "camera.snapshot"
+      }
+    ]
+  },
+  {
+    "id": "camera.observe",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "read",
+    "state": "available",
+    "description": "Capture a bounded sequence of private JPEGs from a selected local camera",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "camera_id": {
+          "type": "string",
+          "pattern": "^(?:depthai:[A-Za-z0-9]{1,64}|uvc:video[0-9]{1,5})$"
+        },
+        "frame_count": {
+          "type": "string",
+          "pattern": "^(?:[1-9]|[12][0-9]|30)$"
+        }
+      },
+      "required": [
+        "camera_id",
+        "frame_count"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "camera.observe"
+      }
+    ]
+  },
+  {
+    "id": "sdk.camera.install",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "host-modify",
+    "state": "available",
+    "description": "Install fixed camera backend packages in a managed environment on Linux. DepthAI 3.13.0 or generic UVC FFmpeg.",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "backend": {
+          "type": "string",
+          "enum": [
+            "depthai",
+            "uvc"
+          ]
+        }
+      },
+      "required": [
+        "backend"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "sdk.camera.install"
+      }
+    ]
   }
 ]
