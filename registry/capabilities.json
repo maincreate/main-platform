@@ -519,5 +519,86 @@
         "capability": "sdk.camera.install"
       }
     ]
+  },
+  {
+    "id": "camera.settings.get",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "read",
+    "state": "available",
+    "description": "Retrieve saved DepthAI exposure settings",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "camera_id": {
+          "type": "string",
+          "pattern": "^depthai:[A-Za-z0-9]{1,64}$"
+        }
+      },
+      "required": [
+        "camera_id"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "camera.settings.get"
+      }
+    ]
+  },
+  {
+    "id": "camera.settings.set",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "host-modify",
+    "state": "available",
+    "description": "Persist DepthAI exposure settings",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "camera_id": {
+          "type": "string",
+          "pattern": "^depthai:[A-Za-z0-9]{1,64}$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "manual"
+          ]
+        },
+        "exposure_us": {
+          "type": "string",
+          "pattern": "^[0-9]{3,5}$"
+        },
+        "iso": {
+          "type": "string",
+          "pattern": "^[0-9]{3,4}$"
+        },
+        "compensation": {
+          "type": "string",
+          "pattern": "^-?[0-9]$"
+        }
+      },
+      "required": [
+        "camera_id",
+        "mode",
+        "exposure_us",
+        "iso",
+        "compensation"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "camera.settings.set"
+      }
+    ]
   }
 ]
