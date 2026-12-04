@@ -6,7 +6,7 @@ import {createHash} from "node:crypto";
 const MAX_ZIP=12*1024*1024;
 const MAX_FILE=8*1024*1024;
 const EXPECTED=new Set(["esp32s3-bootloader.bin","esp32s3-partitions.bin",
- "esp32s3-firmware.bin","expression-build.json"]);
+ "esp32s3-firmware.bin","expression-build.json","firmware-build.json"]);
 const digest=b=>createHash("sha256").update(b).digest("hex");
 const hex40=/^[0-9a-f]{40}$/;
 const hex64=/^[0-9a-f]{64}$/;
@@ -53,12 +53,12 @@ export function decodeFirmwareZip(data){
   files.set(name,out);
   ptr+=46+nameLen+extraLen+commentLen;
  }
- if(files.size!==EXPECTED.size||ptr!==cdOffset+cdSize)fail("ZIP directory invalid");
+ if(files.size!==4||ptr!==cdOffset+cdSize)fail("ZIP directory invalid");
  return files;
 }
 
 export function validateExpressionArtifacts(files,{repository,revision}){
- if(repository!=="BuilderBench/esp32-expression"||!hex40.test(revision||""))
+ if(! /^[\w.-]+\/[\w.-]+$/.test(repository||"")||!hex40.test(revision||""))
   fail("repository or exact source revision not allowlisted");
  const manifestFile=files.get("expression-build.json");
  let manifest;
@@ -83,4 +83,24 @@ export function validateExpressionArtifacts(files,{repository,revision}){
  if(seen.size!==3)fail("firmware image set incomplete");
  return {repository,revision,images:Object.fromEntries([...seen].map(name=>[name,files.get(name)])),
   sourceSha256:digest(manifestFile)};
+}
+
+/** Generic ESP32-S3 artifact contract: exact source, supported offsets, image hashes. */
+export function validateGenericArtifacts(files,{repository,revision}){
+ const manifestFile=files.get("firmware-build.json");
+ let m;try{m=JSON.parse(manifestFile.toString("utf8"))}catch{fail("missing generic firmware manifest")}
+ if(m.schema!==1||m.repository!==repository||m.revision!==revision||!hex40.test(revision)||
+  m.target!=="esp32s3"||m.framework!=="esp-idf"||m.framework_version!=="5.5.6"||
+  !Array.isArray(m.files)||m.files.length!==3)fail("incompatible target or unsupported firmware manifest");
+ const offsets={"esp32s3-bootloader.bin":0,"esp32s3-partitions.bin":0x8000,"esp32s3-firmware.bin":0x10000};
+ const images={};
+ for(const item of m.files){
+  if(!Object.hasOwn(offsets,item.name)||Object.hasOwn(images,item.name)||item.offset!==offsets[item.name])fail("invalid firmware layout");
+  const bytes=files.get(item.name);
+  if(!bytes||bytes.length!==item.size||bytes.length<1024||digest(bytes)!==item.sha256)fail("firmware checksum mismatch");
+  if(item.name!=="esp32s3-partitions.bin"&&(bytes[0]!==0xe9||bytes.readUInt16LE(12)!==9))fail("binary is not ESP32-S3");
+  if(item.name==="esp32s3-partitions.bin"&&bytes.readUInt16LE(0)!==0x50aa)fail("invalid partition table");
+  images[item.name]=bytes;
+ }
+ return {repository,revision,images,sourceSha256:digest(manifestFile),framework:m.framework,frameworkVersion:m.framework_version};
 }
