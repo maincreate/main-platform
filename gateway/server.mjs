@@ -42,6 +42,8 @@ const tools=[
     run_id:{type:"integer",description:"Optional successful main-branch GitHub Actions run ID; defaults to latest successful run"}},["repository"])},
  {name:"maincreate_camera_live",title:"Observe active camera preview",description:"Return 1–4 fresh frames from an already active live preview as a JPEG/contact sheet with timestamps. Does not start or change the camera. If observation is still processing, returns a job ID for retrieval.",
   annotations:{readOnlyHint:true},inputSchema:object({runner_id:idField,camera_id:{type:"string",pattern:"^(?:depthai:[A-Za-z0-9]{1,64}|uvc:video[0-9]{1,5})$"},frame_count:{type:"integer",minimum:1,maximum:4,default:4}},["runner_id","camera_id"])},
+ {name:"maincreate_camera_record",title:"Record and inspect firmware boot",description:"Arm a timestamped camera recording before flashing, then read chronological frame pages after the flash. Recording continues independently of the flash job. Use action arm/read/stop. Read with frame_count 0 for metadata and flash event indexes, 1 for original JPEG, 2–4 for contact sheet.",
+  annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["arm","read","stop"]},runner_id:idField,camera_id:textField,recording_id:idField,duration_seconds:{type:"integer",minimum:10,maximum:240,default:120},sample_fps:{type:"integer",minimum:1,maximum:30,default:10},start_index:{type:"integer",minimum:0,maximum:100000,default:0},stride:{type:"integer",minimum:1,maximum:1000,default:1},frame_count:{type:"integer",minimum:0,maximum:4,default:4}},["action","runner_id"])},
  {name:"maincreate_assets",title:"Transfer bounded assets",description:"List, upload in ordered base64 chunks, finish with optional sha256 verification or read artifacts in chunks. Files are isolated in Main{Create} storage; no filesystem paths.",
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","begin","chunk","finish","get","view_image"]},job_id:idField,
    asset_id:idField,name:textField,size:{type:"integer"},mime:textField,offset:{type:"integer"},
@@ -109,6 +111,30 @@ async function observeLiveCamera(args){
  }
  return {status:"pending",job_id:jobID,note:"Retrieve the completed live-sample.jpg through maincreate_assets and view_image. This tool does not watch continuously."};
 }
+async function cameraRecord(args){
+ if(typeof args.runner_id!=="string"||!/^[a-f0-9]{24,32}$/.test(args.runner_id)||!["arm","read","stop"].includes(args.action))throw new Error("Invalid recording request");
+ let p;
+ if(args.action==="arm"){
+  p={camera_id:args.camera_id,duration_seconds:String(args.duration_seconds??120),sample_fps:String(args.sample_fps??10)};
+ }else if(args.action==="read"){
+  p={recording_id:args.recording_id,start_index:String(args.start_index??0),stride:String(args.stride??1),frame_count:String(args.frame_count??4)};
+ }else{p={recording_id:args.recording_id}}
+ const start=Date.now();
+ const plan=await call("maincreate_plan",{capability:"camera.record."+args.action,runner_id:args.runner_id,parameters:p});
+ const submitted=await call("maincreate_execute",{plan_id:plan.plan_id});const jobID=submitted.job?.id;if(!jobID)throw new Error("Recording job not created");
+ while(Date.now()-start<20000){
+  const {job}=await call("maincreate_jobs",{action:"get",job_id:jobID});
+  if(job.status==="completed"){
+   const {assets}=await call("maincreate_assets",{action:"list",job_id:jobID});
+   const a=assets.find(x=>x.name==="recording-frames.jpg"),m=assets.find(x=>x.name==="recording.json");
+   let metadata=null;if(m){const r=await call("maincreate_assets",{action:"get",asset_id:m.id,offset:0});metadata=JSON.parse(Buffer.from(r.content_base64,"base64").toString("utf8"))}
+   return {status:"completed",job_id:jobID,recording_id:args.action==="arm"?jobID:args.recording_id,metadata,logs:job.logs,...(a?await viewCameraImage({asset_id:a.id}):{})};
+  }
+  if(["failed","cancelled","awaiting_approval"].includes(job.status))throw new Error(job.logs||job.error||job.status);
+  await new Promise(resolve=>setTimeout(resolve,500));
+ }
+ return {status:"pending",job_id:jobID,recording_id:args.action==="arm"?jobID:args.recording_id,note:"Poll the job before starting firmware flash or reading assets. Pending does not mean armed."};
+}
 async function call(name,args){
  if(name==="maincreate_deploy_firmware"){
   return get("/api/internal/deploy/firmware",{method:"POST",
@@ -146,6 +172,10 @@ async function processMessage(message){
     return error(id,-32602,"Unknown tool");
    try{
     const args=message.params?.arguments||{};
+    if(name==="maincreate_camera_record"){
+     const result=await cameraRecord(args);const {image,...metadata}=result;
+     return ok(id,{content:[{type:"text",text:JSON.stringify(metadata)},...(image?[{type:"image",mimeType:"image/jpeg",data:image}]:[])],structuredContent:metadata,isError:false});
+    }
     if(name==="maincreate_camera_live"){
      const result=await observeLiveCamera(args);
      const {image,...metadata}=result;
