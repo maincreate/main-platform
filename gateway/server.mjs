@@ -40,6 +40,8 @@ const tools=[
   inputSchema:object({repository:{type:"string",pattern:"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
     device_id:{type:"string",description:"Optional discovered device ID; omit when exactly one device connected"},
     run_id:{type:"integer",description:"Optional successful main-branch GitHub Actions run ID; defaults to latest successful run"}},["repository"])},
+ {name:"maincreate_camera_live",title:"Observe active camera preview",description:"Return 1–4 fresh frames from an already active live preview as a JPEG/contact sheet with timestamps. Does not start or change the camera. If observation is still processing, returns a job ID for retrieval.",
+  annotations:{readOnlyHint:true},inputSchema:object({runner_id:idField,camera_id:{type:"string",pattern:"^(?:depthai:[A-Za-z0-9]{1,64}|uvc:video[0-9]{1,5})$"},frame_count:{type:"integer",minimum:1,maximum:4,default:4}},["runner_id","camera_id"])},
  {name:"maincreate_assets",title:"Transfer bounded assets",description:"List, upload in ordered base64 chunks, finish with optional sha256 verification or read artifacts in chunks. Files are isolated in Main{Create} storage; no filesystem paths.",
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","begin","chunk","finish","get","view_image"]},job_id:idField,
    asset_id:idField,name:textField,size:{type:"integer"},mime:textField,offset:{type:"integer"},
@@ -85,6 +87,28 @@ async function viewCameraImage(args){
  if(data.length!==a.size||createHash("sha256").update(data).digest("hex")!==a.sha256||data[0]!==255||data[1]!==216||data[data.length-2]!==255||data[data.length-1]!==217)throw new Error("Image verification failed");
  return {asset:a,image:data.toString("base64")};
 }
+async function observeLiveCamera(args){
+ const count=args.frame_count??4;
+ if(typeof args.runner_id!=="string"||!/^[a-f0-9]{24,32}$/.test(args.runner_id)||typeof args.camera_id!=="string"||!/^(?:depthai:[A-Za-z0-9]{1,64}|uvc:video[0-9]{1,5})$/.test(args.camera_id)||!Number.isInteger(count)||count<1||count>4)throw new Error("Invalid live observation parameters");
+ const start=Date.now();
+ const plan=await call("maincreate_plan",{capability:"camera.live_sample",runner_id:args.runner_id,parameters:{camera_id:args.camera_id,frame_count:String(count)}});
+ const submitted=await call("maincreate_execute",{plan_id:plan.plan_id});
+ const jobID=submitted.job?.id;if(!jobID)throw new Error("Live observation job was not created");
+ while(Date.now()-start<20000){
+  const {job}=await call("maincreate_jobs",{action:"get",job_id:jobID});
+  if(job.status==="completed"){
+   const {assets}=await call("maincreate_assets",{action:"list",job_id:jobID});
+   const a=assets.find(x=>x.name==="live-sample.jpg"),m=assets.find(x=>x.name==="live-sample.json");
+   if(!a||!m)throw new Error("Live observation assets unavailable");
+   const report=await call("maincreate_assets",{action:"get",asset_id:m.id,offset:0});
+   const metadata=JSON.parse(Buffer.from(report.content_base64,"base64").toString("utf8"));
+   return {...await viewCameraImage({asset_id:a.id}),metadata,job_id:jobID,status:"completed"};
+  }
+  if(["failed","cancelled","awaiting_approval"].includes(job.status))throw new Error(job.logs||job.error||job.status);
+  await new Promise(resolve=>setTimeout(resolve,500));
+ }
+ return {status:"pending",job_id:jobID,note:"Retrieve the completed live-sample.jpg through maincreate_assets and view_image. This tool does not watch continuously."};
+}
 async function call(name,args){
  if(name==="maincreate_deploy_firmware"){
   return get("/api/internal/deploy/firmware",{method:"POST",
@@ -122,6 +146,11 @@ async function processMessage(message){
     return error(id,-32602,"Unknown tool");
    try{
     const args=message.params?.arguments||{};
+    if(name==="maincreate_camera_live"){
+     const result=await observeLiveCamera(args);
+     const {image,...metadata}=result;
+     return ok(id,{content:[{type:"text",text:JSON.stringify(metadata)},...(image?[{type:"image",mimeType:"image/jpeg",data:image}]:[])],structuredContent:metadata,isError:false});
+    }
     if(name==="maincreate_assets"&&args.action==="view_image"){
      const result=await viewCameraImage(args);
      return ok(id,{content:[{type:"text",text:JSON.stringify(result.asset)},{type:"image",mimeType:"image/jpeg",data:result.image}],structuredContent:{asset:result.asset},isError:false});

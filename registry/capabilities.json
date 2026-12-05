@@ -500,6 +500,45 @@
     ]
   },
   {
+    "id": "camera.live_sample",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "read",
+    "state": "available",
+    "description": "Observe 1–4 fresh frames, spaced at least 500 ms apart, from an already active builder live preview. Never opens an idle camera or prolongs preview. Returns a bounded JPEG or chronological contact sheet with timestamps.",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "camera_id": {
+          "type": "string",
+          "pattern": "^(?:depthai:[A-Za-z0-9]{1,64}|uvc:video[0-9]{1,5})$"
+        },
+        "frame_count": {
+          "type": "string",
+          "enum": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ]
+        }
+      },
+      "required": [
+        "camera_id",
+        "frame_count"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "camera.live_sample"
+      }
+    ]
+  },
+  {
     "id": "sdk.camera.install",
     "version": "1.0.0",
     "kind": "action",
