@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {HOST_RELEASE} from "./host_routes.mjs";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {mkdtempSync,readFileSync,writeFileSync,rmSync,statSync} from "node:fs";
@@ -225,7 +226,7 @@ test("controller configuration persists, secrets stay encrypted, runners enroll 
    assert.equal(inspectReady.data.fabric_ready,true);
    assert.deepEqual(inspectReady.data.executor_capabilities,["host.snapshot"]);
    assert.equal(inspectReady.data.host_service.installed_version,"0.8.8");
-   assert.equal(inspectReady.data.host_service.expected_version,"0.8.26");
+   assert.equal(inspectReady.data.host_service.expected_version,HOST_RELEASE);
    assert.equal(inspectReady.data.host_service.version_status,"update_available");
    assert.equal(inspectReady.data.github_runner.name,null);
    assert.equal(inspectReady.data.github_runner.lookup_status,"not_registered");
