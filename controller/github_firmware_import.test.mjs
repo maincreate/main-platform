@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {decodeFirmwareZip,validateExpressionArtifacts} from "./github_firmware_import.mjs";
+import {decodeFirmwareZip,validateExpressionArtifacts,validateGenericArtifacts} from "./github_firmware_import.mjs";
 
 const sha=b=>createHash("sha256").update(b).digest("hex");
 const REV="a".repeat(40);
@@ -59,4 +59,15 @@ test("block source revision, board, SDK, image and ZIP entry mismatches",()=>{
   repository:"BuilderBench/esp32-expression",revision:REV}),/does not match/);
  const other=packageFiles();other.set("../secret.txt",Buffer.from("secret"));other.delete("esp32s3-firmware.bin");
  assert.throws(()=>decodeFirmwareZip(zip(other)),/unsafe artifact/);
+});
+
+test("generic project artifacts bind repository, target, offsets and bytes",()=>{
+ const files=packageFiles();files.delete("expression-build.json");
+ const offsets={"esp32s3-bootloader.bin":0,"esp32s3-partitions.bin":0x8000,"esp32s3-firmware.bin":0x10000};
+ for(const [name,bytes] of files){if(name.includes("partitions"))bytes.writeUInt16LE(0x50aa,0);else{bytes[0]=0xe9;bytes.writeUInt16LE(9,12)}}
+ const repository="BuilderBench/ESP32-Color-Correction";const manifest={schema:1,repository,revision:REV,target:"esp32s3",framework:"esp-idf",framework_version:"5.5.6",files:[...files].map(([name,bytes])=>({name,offset:offsets[name],size:bytes.length,sha256:sha(bytes)}))};
+ files.set("firmware-build.json",Buffer.from(JSON.stringify(manifest)));
+ assert.equal(validateGenericArtifacts(decodeFirmwareZip(zip(files)),{repository,revision:REV}).framework,"esp-idf");
+ assert.throws(()=>validateGenericArtifacts(files,{repository:"Other/Project",revision:REV}),/incompatible/);
+ files.get("esp32s3-firmware.bin")[0]^=1;assert.throws(()=>validateGenericArtifacts(files,{repository,revision:REV}),/checksum/);
 });

@@ -38,24 +38,23 @@ export function verifyFlashEvidence({flashJob,jobs,assets,readAsset,now=Date.now
   !["awaiting_approval","queued","running"].includes(flashJob.status))
   reject("no active device-write job");
  const p=flashJob.parameters||{};
- const ids=[flashJob.id,p.backup_job_id,p.security_job_id,p.source_job_id];
+ const ids=[flashJob.id,p.security_job_id,p.source_job_id];
  if(!ids.every(x=>typeof x==="string"&&id32.test(x))||
-   new Set(ids).size!==4)reject("invalid or reused evidence job identity");
+   new Set(ids).size!==3)reject("invalid or reused evidence job identity");
  if(!/^\/dev\/(ttyUSB[0-9]+|ttyACM[0-9]+)$/.test(p.port||"")||
   !/^[a-f0-9]{2}(:[a-f0-9]{2}){5}$/.test(p.expected_mac||""))
   reject("exact device path and expected MAC required");
- const backup=selectJob(jobs,p.backup_job_id,"firmware.esp_idf.backup");
  const security=selectJob(jobs,p.security_job_id,"firmware.esp_idf.security_preflight");
  const source=jobs.find(j=>j.id===p.source_job_id&&j.status==="completed"&&
   ["firmware.esp_idf.smoke_build","firmware.esp_idf.import_build"].includes(j.capability))||
   reject("required completed approved firmware source job not found");
- for(const prior of [backup,security]){
+ for(const prior of [security]){
   if(prior.runnerId!==flashJob.runnerId||
     prior.parameters?.port!==p.port||prior.parameters?.expected_mac!==p.expected_mac)
-   reject("backup or security evidence belongs to another device/runner");
+   reject("security evidence belongs to another device/runner");
   const stamped=Date.parse(prior.completedAt||"");
   if(!Number.isFinite(stamped)||stamped>now||now-stamped>7*24*3600*1000)
-   reject("backup/security evidence expired");
+   reject("security evidence expired");
  }
  const securityPayload=readVerifiedAsset(security,assets,"esp32-security-info.json",readAsset);
  const securityDoc=parseJSON(securityPayload,"Security evidence");
@@ -64,25 +63,6 @@ export function verifyFlashEvidence({flashJob,jobs,assets,readAsset,now=Date.now
    securityDoc.mac!==p.expected_mac||
    typeof securityDoc.raw_security_info!=="string"||!checkSecurity(securityDoc.raw_security_info))
   reject("secure-boot or flash-encryption state unknown/unsafe");
- const manifestPayload=readVerifiedAsset(backup,assets,"esp32s3-backup-manifest.json",readAsset);
- const backupDoc=parseJSON(manifestPayload,"Backup manifest");
- if(backupDoc.schema!==1||backupDoc.job_id!==backup.id||backupDoc.chip!=="ESP32-S3"||
-  backupDoc.mac!==p.expected_mac||backupDoc.port!==p.port||
-  backupDoc.flash_size!=="16MB"||!hex64.test(backupDoc.full_sha256||"")||
-  !Array.isArray(backupDoc.parts)||backupDoc.parts.length!==4)
-  reject("full-chip recovery manifest is invalid");
- const full=createHash("sha256");
- for(let i=0;i<4;i++){
-  const part=backupDoc.parts[i],name=backupNames[i];
-  if(part?.name!==name||part.offset!==i*CHUNK||part.size!==CHUNK||
-    !hex64.test(part.sha256||""))reject("full-chip backup part map is invalid");
-  const bytes=readVerifiedAsset(backup,assets,name,readAsset);
-  if(bytes.length!==CHUNK||sha(bytes)!==part.sha256)
-   reject("full-chip backup part checksum mismatch");
-  full.update(bytes);
- }
- if(full.digest("hex")!==backupDoc.full_sha256)
-  reject("full-chip recovery image digest mismatch");
  const firmwareManifest=readVerifiedAsset(source,assets,"esp32s3-firmware-manifest.json",readAsset);
  const firmwareDoc=parseJSON(firmwareManifest,"Firmware manifest");
  if(firmwareDoc.schema!==1||firmwareDoc.job_id!==source.id||
@@ -102,7 +82,6 @@ export function verifyFlashEvidence({flashJob,jobs,assets,readAsset,now=Date.now
     sha(bytes)!==item.sha256)reject("firmware image verification failed");
  }
  return {authorized:true,port:p.port,mac:p.expected_mac,flash_size:"16MB",
-  backup_full_sha256:backupDoc.full_sha256,
   security_sha256:sha(securityPayload),
-  source_job_id:source.id,backup_job_id:backup.id,security_job_id:security.id};
+  source_job_id:source.id,security_job_id:security.id};
 }

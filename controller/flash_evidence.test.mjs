@@ -50,14 +50,13 @@ function fixture(){
  })));
  return {flashJob,jobs,assets,readAsset:a=>payloads.get(a.id),payloads,now};
 }
-test("real artifact bytes and full 16MiB digest authorize only matching approved target",()=>{
- const f=fixture(),ok=verifyFlashEvidence(f);
+test("real artifact bytes authorize matching target without backup",()=>{
+ const f=fixture();delete f.flashJob.parameters.backup_job_id;f.jobs=f.jobs.filter(j=>j.id!==ids.backup);f.assets=f.assets.filter(a=>a.jobId!==ids.backup);const ok=verifyFlashEvidence(f);
  assert.equal(ok.authorized,true);
  assert.equal(ok.mac,mac);assert.equal(ok.flash_size,"16MB");
- assert.equal(ok.backup_full_sha256.length,64);
  assert.equal(ok.security_sha256.length,64);
 });
-test("wrong target, stale security evidence and damaged recovery bytes fail closed",()=>{
+test("wrong target, stale security evidence and damaged firmware bytes fail closed",()=>{
  const f=fixture();
  f.flashJob.parameters.expected_mac="11:22:33:44:55:66";
  assert.throws(()=>verifyFlashEvidence(f),/another device/);
@@ -65,7 +64,7 @@ test("wrong target, stale security evidence and damaged recovery bytes fail clos
  f.jobs[1].completedAt=new Date(now-8*86400000).toISOString();
  assert.throws(()=>verifyFlashEvidence(f),/expired/);
  f.jobs[1].completedAt=new Date(now-1000).toISOString();
- const part=f.assets.find(a=>a.name==="esp32s3-backup-01.bin");
+ const part=f.assets.find(a=>a.name==="esp32s3-firmware.bin");
  f.payloads.get(part.id)[0]^=1;
  assert.throws(()=>verifyFlashEvidence(f),/checksum mismatch/);
 });

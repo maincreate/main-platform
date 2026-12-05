@@ -324,18 +324,17 @@ export function findDeploymentEvidence({runnerId,port,mac,sourceJobId}){
    j.status==="completed"&&j.runnerId===runnerId&&
    j.parameters?.port===port&&j.parameters?.expected_mac===mac)
   .sort((a,b)=>String(b.completedAt).localeCompare(String(a.completedAt)));
- const backup=eligible("firmware.esp_idf.backup");
  const security=eligible("firmware.esp_idf.security_preflight");
- let reason="No matching, recent, fully verified 16MB backup and security report";
- for(const b of backup)for(const sec of security){
+ let reason="No matching recent security report";
+ for(const sec of security){
   const synthetic={id:uid(),capability:"firmware.esp_idf.flash",
    runnerId,status:"awaiting_approval",parameters:{
     port,expected_mac:mac,source_job_id:sourceJobId,
-    backup_job_id:b.id,security_job_id:sec.id}};
+    security_job_id:sec.id}};
   try{
    verifyFlashEvidence({flashJob:synthetic,jobs:s.jobs,assets:s.assets,
     readAsset:a=>readFileSync(assetFile(a.id))});
-   return {backup_job_id:b.id,security_job_id:sec.id,source_job_id:source.id,
+   return {security_job_id:sec.id,source_job_id:source.id,
     port,expected_mac:mac};
   }catch(e){reason=e.message;}
  }
@@ -405,7 +404,6 @@ export function agentAsset(runner,args){
  if(args.action==="flash_preflight"){
   if(j.capability!=="firmware.esp_idf.flash"||
     args.port!==j.parameters?.port||args.expected_mac!==j.parameters?.expected_mac||
-    args.backup_job_id!==j.parameters?.backup_job_id||
     args.security_job_id!==j.parameters?.security_job_id)
    throw error(403,"Flash preflight is not bound to the approved job");
   return verifyFlashEvidence({flashJob:j,jobs:s.jobs,assets:s.assets,
@@ -435,8 +433,8 @@ export function agentAsset(runner,args){
  if(args.action==="finish")return finishAsset(args);
  throw error(422,"Invalid runner asset action");
 }
-export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,images,sourceSha256}){
- if(repository!=="BuilderBench/esp32-expression"||
+export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,images,sourceSha256,framework="arduino-esp32",frameworkVersion="3.2.0"}){
+ if(! /^[\w.-]+\/[\w.-]+$/.test(repository||"")||
   !/^[a-f0-9]{40}$/.test(revision||"")||
   !Number.isSafeInteger(runId)||runId<1||
   !/^[a-f0-9]{64}$/.test(sourceSha256||""))
@@ -451,7 +449,7 @@ export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,
  }
  const s=store();
  const duplicate=s.jobs.find(j=>j.capability==="firmware.esp_idf.import_build"&&
-   j.parameters?.repository===repository&&j.parameters?.run_id===runId);
+   j.parameters?.repository===repository&&j.parameters?.run_id===runId&&j.runnerId===runnerId);
  if(duplicate){
   if(duplicate.status!=="completed"||duplicate.parameters.revision!==revision)
    throw error(409,"Conflicting or incomplete firmware source import");
@@ -464,7 +462,7 @@ export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,
   status:"running",createdAt:now,startedAt:now,approvedAt:null,completedAt:null,
   logs:"",assetIds:[],error:null};
  s.jobs.push(job);save(s);
- const manifest={schema:1,job_id:id,framework:"arduino-esp32",framework_version:"3.2.0",
+ const manifest={schema:1,job_id:id,framework,framework_version:frameworkVersion,
   target:"esp32s3",source_sha256:sourceSha256,
   files:expected.map(name=>({name,size:images[name].length,sha256:sha(images[name])}))};
  const payloads=[...expected.map(name=>({name,mime:"application/octet-stream",bytes:images[name]})),

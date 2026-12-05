@@ -285,7 +285,7 @@
     "kind": "action",
     "risk": "device-write",
     "state": "available",
-    "description": "Admin-approved exact ESP32-S3 write of a completed immutable ESP-IDF 5.5.6 firmware build. Requires same-device complete 16MiB SHA-256 verified recovery backup and disabled secure boot/encryption report. Host rechecks chip/MAC/security, flashes only three reviewed offsets, then byte-verifies each image.",
+    "description": "Write verified compatible ESP32-S3 firmware; checks exact chip, MAC, security, image hashes and readback. No backup required.",
     "platforms": [
       "linux"
     ],
@@ -304,10 +304,6 @@
           "type": "string",
           "pattern": "^[a-f0-9]{32}$"
         },
-        "backup_job_id": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{32}$"
-        },
         "security_job_id": {
           "type": "string",
           "pattern": "^[a-f0-9]{32}$"
@@ -317,7 +313,6 @@
         "port",
         "expected_mac",
         "source_job_id",
-        "backup_job_id",
         "security_job_id"
       ],
       "additionalProperties": false
