@@ -76,6 +76,66 @@
     ]
   },
   {
+    "id": "host.power.get",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "read",
+    "state": "available",
+    "description": "Read Raspberry Pi 5 firmware-reported power capacity, active USB current limit, boot overcurrent and throttle flags, and managed power configuration. Reports unsupported on other hosts. No changes.",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "host.power.get"
+      }
+    ]
+  },
+  {
+    "id": "host.power.set",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "host-modify",
+    "state": "available",
+    "description": "Stage the documented Raspberry Pi 5 high USB current (1.6A) override, or remove only the MainCreate-managed override to restore prior automatic/user configuration. Requires adequate firmware-reported supply or explicit operator-confirmed 5V 5A supply and clean throttle status. Never reboot automatically or modify EEPROM. Changes take effect after reboot.",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "usb_current_mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "high"
+          ]
+        },
+        "supply_confirmed": {
+          "type": "string",
+          "enum": [
+            "5v-5a-confirmed"
+          ],
+          "description": "Only set if the operator has actually verified a suitable 5V 5A power supply; never infer from the existence of DC power."
+        }
+      },
+      "required": [
+        "usb_current_mode"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "host.power.set"
+      }
+    ]
+  },
+  {
     "id": "firmware.esp_idf.build",
     "version": "1.0.0",
     "kind": "action",
