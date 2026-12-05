@@ -14,6 +14,10 @@ RUN apk add --no-cache openssh-client sshpass
 WORKDIR /app
 COPY --chown=node:node portal/worker.js portal/server.mjs portal/setup.html portal/setup.js portal/appearance.js portal/account.js portal/appearance.css portal/setup.css portal/dashboard.html portal/dashboard.js portal/dashboard.css portal/activity.css portal/github.html portal/github.js portal/github.css portal/topology.html portal/topology.js portal/jobs.html portal/jobs.js portal/jobs.css portal/settings.html portal/settings.js portal/projects.html portal/projects.js portal/devices.html portal/devices.js portal/builders.html portal/builders.js portal/builder-actions.css portal/marketplace.html portal/marketplace.js portal/marketplace-planning.css portal/actions.js portal/workspace.css ./portal/
 COPY --chown=node:node controller/routes.mjs controller/storage.mjs controller/backup_policy.mjs controller/host_routes.mjs controller/hosts.mjs controller/runner_provisioning.mjs controller/project_monitor.mjs controller/fabric.mjs controller/flash_evidence.mjs controller/github_firmware_import.mjs controller/firmware_deployment_source.mjs controller/devices.mjs controller/microcontrollers.mjs controller/projects.mjs controller/repository_creation.mjs controller/marketplace_planning.mjs controller/marketplace_state.mjs controller/build_flash_routing.mjs controller/github_workflow_routing.mjs controller/openai_tunnel_runtime.mjs ./controller/
+COPY --chown=node:node controller/release.mjs ./controller/
+COPY --chown=node:node package.json vendor-lock.json ./
+COPY host/main.go ./host/main.go
+RUN node --input-type=module -e 'import {RELEASE} from "./controller/release.mjs"; import {writeFileSync} from "node:fs"; writeFileSync("release.json",JSON.stringify(RELEASE));' && rm -rf ./host
 COPY --chown=node:node controller/builder_decommission.test.mjs controller/marketplace_planning.test.mjs controller/marketplace_state.test.mjs controller/storage.test.mjs controller/backup_policy.test.mjs controller/repository_creation.test.mjs controller/repository_mcp_route.test.mjs ./controller/
 COPY --chown=node:node registry/capabilities.json registry/toolkits.json registry/microcontrollers.json registry/ux-flows.json ./registry/
 RUN node --test ./controller/builder_decommission.test.mjs ./controller/marketplace_planning.test.mjs ./controller/marketplace_state.test.mjs ./controller/storage.test.mjs ./controller/backup_policy.test.mjs ./controller/repository_creation.test.mjs ./controller/repository_mcp_route.test.mjs
@@ -25,6 +29,7 @@ RUN node -e "import('./controller/routes.mjs').then(() => console.log('Portal ru
 COPY --from=host-build /out/maincreate-host-linux-arm64 ./downloads/maincreate-host-linux-arm64
 COPY --from=host-build /out/maincreate-host-linux-amd64 ./downloads/maincreate-host-linux-amd64
 COPY --chown=node:node scripts/install-linux.sh scripts/uninstall-linux.sh ./scripts/
+RUN node --input-type=module -e 'import {RELEASE} from "./controller/release.mjs"; import {readFileSync,writeFileSync} from "node:fs"; const p="portal/appearance.js"; writeFileSync(p,"globalThis.MAINCREATE_RELEASE="+JSON.stringify(RELEASE.platform)+";\n"+readFileSync(p,"utf8"));'
 RUN mkdir -p /data && chown node:node /data
 USER node
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 MAIN_DATA_DIR=/data MAIN_REQUIRE_LOGIN=1

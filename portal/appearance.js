@@ -91,3 +91,20 @@ const maincreateAppearance = (() => {
   });
   return { presets, defaults, colors, contrast, read: () => settings, save, apply };
 })();
+
+// The deployed image supplies its own release metadata, not a browser constant.
+(() => {
+  const release = globalThis.MAINCREATE_RELEASE;
+  if (!release || !/^\d+\.\d+$/.test(release.release) || !Number.isSafeInteger(release.build)) return;
+  for (const brand of document.querySelectorAll('.maincreate-brand-lockup .maincreate-brand')) {
+    const label = document.createElement('span');
+    label.className = 'maincreate-release-label';
+    label.textContent = release.release + ' · Build ' + release.build;
+    label.title = 'Platform version ' + release.version;
+    label.setAttribute('aria-label', 'Platform release ' + release.release + ', build ' + release.build);
+    const line = document.createElement('div');
+    line.className = 'maincreate-brand-version-row';
+    brand.before(line);
+    line.append(brand, label);
+  }
+})();
