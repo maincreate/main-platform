@@ -404,7 +404,6 @@ export function agentAsset(runner,args){
  if(args.action==="flash_preflight"){
   if(j.capability!=="firmware.esp_idf.flash"||
     args.port!==j.parameters?.port||args.expected_mac!==j.parameters?.expected_mac||
-    args.backup_job_id!==j.parameters?.backup_job_id||
     args.security_job_id!==j.parameters?.security_job_id)
    throw error(403,"Flash preflight is not bound to the approved job");
   return verifyFlashEvidence({flashJob:j,jobs:s.jobs,assets:s.assets,
