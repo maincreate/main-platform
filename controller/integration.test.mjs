@@ -315,7 +315,7 @@ test("controller configuration persists, secrets stay encrypted, runners enroll 
    assert.deepEqual(list.data.result.tools.map(t=>t.name),["maincreate_discover","maincreate_inspect","maincreate_plan","maincreate_execute","maincreate_jobs","maincreate_github_repository_request","maincreate_deploy_firmware","maincreate_assets"]);
    const deployTool=list.data.result.tools.find(t=>t.name==="maincreate_deploy_firmware");
    assert.equal(deployTool.annotations.destructiveHint,true);
-   assert.deepEqual(deployTool.inputSchema.properties.repository.enum,["BuilderBench/esp32-expression"]);
+   assert.match("BuilderBench/ESP32-Color-Correction",new RegExp(deployTool.inputSchema.properties.repository.pattern));
    const deploymentWithoutConnectedTarget=await json(mcp,"/mcp",{
      jsonrpc:"2.0",id:14,method:"tools/call",params:{name:"maincreate_deploy_firmware",
        arguments:{repository:"BuilderBench/esp32-expression"}}},authorized);
