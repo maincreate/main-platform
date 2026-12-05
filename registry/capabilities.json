@@ -426,7 +426,7 @@
     "kind": "action",
     "risk": "read",
     "state": "available",
-    "description": "Capture one private JPEG from a selected local camera",
+    "description": "Capture a private JPEG and optional metric depth PNG from the selected camera pipeline",
     "platforms": [
       "linux"
     ],
@@ -436,6 +436,14 @@
         "camera_id": {
           "type": "string",
           "pattern": "^(?:depthai:[A-Za-z0-9]{1,64}|uvc:video[0-9]{1,5})$"
+        },
+        "pipeline_mode": {
+          "type": "string",
+          "enum": [
+            "rgb",
+            "depth",
+            "rgb_depth"
+          ]
         }
       },
       "required": [
@@ -455,7 +463,7 @@
     "kind": "action",
     "risk": "read",
     "state": "available",
-    "description": "Capture a bounded sequence of private JPEGs from a selected local camera",
+    "description": "Capture a bounded sequence of JPEGs and optional metric depth PNGs from the selected camera pipeline",
     "platforms": [
       "linux"
     ],
@@ -469,6 +477,14 @@
         "frame_count": {
           "type": "string",
           "pattern": "^(?:[1-9]|[12][0-9]|30)$"
+        },
+        "pipeline_mode": {
+          "type": "string",
+          "enum": [
+            "rgb",
+            "depth",
+            "rgb_depth"
+          ]
         }
       },
       "required": [
