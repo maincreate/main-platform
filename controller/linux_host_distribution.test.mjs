@@ -6,7 +6,10 @@ const root=new URL("../",import.meta.url);
 test("both architectures share one checked installer and version",()=>{
  const script=readFileSync(new URL("scripts/install-linux.sh",root),"utf8");
  const dockerfile=readFileSync(new URL("Dockerfile",root),"utf8");
- assert.equal(HOST_RELEASE,"0.8.26");
+ const source=readFileSync(new URL("host/main.go",root),"utf8");
+ const declared=source.match(/\bconst\s+version\s*=\s*"([^"]+)"/)?.[1];
+ assert.match(HOST_RELEASE,/^\d+\.\d+\.\d+$/);
+ assert.equal(declared,HOST_RELEASE,"controller release must match compiled host version");
  assert.match(script,/MAIN_EXPECTED_ARCH/);
  assert.match(script,/aarch64\|arm64/);
  assert.match(script,/x86_64\|amd64/);
