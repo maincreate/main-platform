@@ -562,6 +562,18 @@
         "sample_fps": {
           "type": "string",
           "pattern": "^(?:[1-9]|[12][0-9]|30)$"
+        },
+        "capture_fps": {
+          "type": "string",
+          "enum": [
+            "5",
+            "10",
+            "15",
+            "20",
+            "25",
+            "30"
+          ],
+          "description": "Optional: persist this capture target on the selected DepthAI camera before arming; must be valid for its current pipeline mode."
         }
       },
       "required": [

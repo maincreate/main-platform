@@ -43,7 +43,7 @@ const tools=[
  {name:"maincreate_camera_live",title:"Observe active camera preview",description:"Return 1–4 fresh frames from an already active live preview as a JPEG/contact sheet with timestamps. Does not start or change the camera. If observation is still processing, returns a job ID for retrieval.",
   annotations:{readOnlyHint:true},inputSchema:object({runner_id:idField,camera_id:{type:"string",pattern:"^(?:depthai:[A-Za-z0-9]{1,64}|uvc:video[0-9]{1,5})$"},frame_count:{type:"integer",minimum:1,maximum:4,default:4}},["runner_id","camera_id"])},
  {name:"maincreate_camera_record",title:"Record and inspect firmware boot",description:"Arm a timestamped camera recording before flashing, then read chronological frame pages after the flash. Recording continues independently of the flash job. Use action arm/read/stop. Read with frame_count 0 for metadata and flash event indexes, 1 for original JPEG, 2–4 for contact sheet.",
-  annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["arm","read","stop"]},runner_id:idField,camera_id:textField,recording_id:idField,duration_seconds:{type:"integer",minimum:10,maximum:240,default:120},sample_fps:{type:"integer",minimum:1,maximum:30,default:10},start_index:{type:"integer",minimum:0,maximum:100000,default:0},stride:{type:"integer",minimum:1,maximum:1000,default:1},frame_count:{type:"integer",minimum:0,maximum:4,default:4}},["action","runner_id"])},
+  annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["arm","read","stop"]},runner_id:idField,camera_id:textField,recording_id:idField,duration_seconds:{type:"integer",minimum:10,maximum:240,default:120},sample_fps:{type:"integer",minimum:1,maximum:30,default:10},capture_fps:{type:"integer",enum:[5,10,15,20,25,30],description:"Optional: persist camera capture target before arming"},start_index:{type:"integer",minimum:0,maximum:100000,default:0},stride:{type:"integer",minimum:1,maximum:1000,default:1},frame_count:{type:"integer",minimum:0,maximum:4,default:4}},["action","runner_id"])},
  {name:"maincreate_assets",title:"Transfer bounded assets",description:"List, upload in ordered base64 chunks, finish with optional sha256 verification or read artifacts in chunks. Files are isolated in Main{Create} storage; no filesystem paths.",
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","begin","chunk","finish","get","view_image"]},job_id:idField,
    asset_id:idField,name:textField,size:{type:"integer"},mime:textField,offset:{type:"integer"},
@@ -115,7 +115,7 @@ async function cameraRecord(args){
  if(typeof args.runner_id!=="string"||!/^[a-f0-9]{24,32}$/.test(args.runner_id)||!["arm","read","stop"].includes(args.action))throw new Error("Invalid recording request");
  let p;
  if(args.action==="arm"){
-  p={camera_id:args.camera_id,duration_seconds:String(args.duration_seconds??120),sample_fps:String(args.sample_fps??10)};
+  p={camera_id:args.camera_id,duration_seconds:String(args.duration_seconds??120),sample_fps:String(args.sample_fps??10),...(args.capture_fps!==undefined?{capture_fps:String(args.capture_fps)}:{})};
  }else if(args.action==="read"){
   p={recording_id:args.recording_id,start_index:String(args.start_index??0),stride:String(args.stride??1),frame_count:String(args.frame_count??4)};
  }else{p={recording_id:args.recording_id}}
