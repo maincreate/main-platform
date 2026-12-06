@@ -191,14 +191,56 @@ function jobs(args) {
  throw error(422,"Unknown job action");
 }
 function assetFile(id){if(!/^[a-f0-9]{32}$/.test(id))throw error(422,"Invalid asset identifier");return join(assetDir,id);}
+// Rolling cache: evict complete historical job bundles, never active inputs.
+// Metadata is committed before unlinking so a crash cannot leave dangling references.
+function reserveAsset(s,size){
+ const protectedJobs=new Set();
+ for(const j of s.jobs){
+  if(["running","queued","awaiting_approval"].includes(j.status)){
+   protectedJobs.add(j.id);
+   for(const [k,v] of Object.entries(j.parameters||{})){
+    if(k.endsWith("_job_id")&&typeof v==="string")protectedJobs.add(v);
+   }
+  }
+ }
+ // Keep latest successful source per repository/runner and security per device.
+ const seen=new Set();
+ for(const j of [...s.jobs].reverse()){
+  if(j.status!=="completed")continue;
+  const p=j.parameters||{};
+  let key=null;
+  if(j.capability==="firmware.esp_idf.import_build")key="source:"+j.runnerId+":"+p.repository;
+  if(j.capability==="firmware.esp_idf.security_preflight")key="security:"+j.runnerId+":"+p.port+":"+p.expected_mac;
+  if(key&&!seen.has(key)&&s.assets.some(a=>a.jobId===j.id&&a.complete)){seen.add(key);protectedJobs.add(j.id);}
+ }
+ let count=s.assets.length,bytes=s.assets.reduce((n,a)=>n+a.size,0);
+ const removed=[],groups=new Map();
+ for(const a of s.assets){
+  const key=a.jobId||a.id;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(a);
+ }
+ for(const group of [...groups.values()].sort((a,b)=>String(a[0].createdAt).localeCompare(String(b[0].createdAt)))){
+  if(count<100&&bytes+size<=MAX_STORED)break;
+  if(group.some(a=>!a.complete||protectedJobs.has(a.jobId)))continue;
+  removed.push(...group);count-=group.length;bytes-=group.reduce((n,a)=>n+a.size,0);
+ }
+ // Soft limit: active/pinned artifacts can temporarily exceed the target.
+ if(removed.length){
+  const ids=new Set(removed.map(a=>a.id));
+  s.assets=s.assets.filter(a=>!ids.has(a.id));
+  for(const j of s.jobs)j.assetIds=(j.assetIds||[]).filter(id=>!ids.has(id));
+  save(s);
+  for(const a of removed){try{rmSync(assetFile(a.id),{force:true});}catch(e){console.warn("Asset eviction unlink failed",a.id,e.code);}}
+ }
+}
 function beginAsset(args,{jobId=null}={}){
  const size=args.size;
  if(!Number.isSafeInteger(size)||size<1||size>MAX_ASSET)throw error(422,"Invalid asset size");
  if(!bounded(args.name,120)||!awaitName(args.name))throw error(422,"Invalid filename");
  const s=store();
- if(s.assets.length>=100||s.assets.reduce((acc,a)=>acc+a.size,0)+size>MAX_STORED)
-  throw error(409,"Asset quota reached");
  if(jobId&&!s.jobs.some(j=>j.id===jobId&&j.status==="running"))throw error(409,"Job not running");
+ reserveAsset(s,size);
  const asset={id:uid(),name:args.name,mime:bounded(args.mime,80)?args.mime:"application/octet-stream",
   size,received:0,complete:false,createdAt:new Date().toISOString(),jobId};
  mkdirSync(assetDir,{recursive:true,mode:0o700});
@@ -451,9 +493,14 @@ export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,
  const duplicate=s.jobs.find(j=>j.capability==="firmware.esp_idf.import_build"&&
    j.parameters?.repository===repository&&j.parameters?.run_id===runId&&j.runnerId===runnerId);
  if(duplicate){
-  if(duplicate.status!=="completed"||duplicate.parameters.revision!==revision)
+  if(duplicate.parameters.revision!==revision||duplicate.status==="running")
    throw error(409,"Conflicting or incomplete firmware source import");
-  return {job:publicJob(duplicate),created:false};
+  const names=new Set(s.assets.filter(a=>a.jobId===duplicate.id&&a.complete).map(a=>a.name));
+  if(duplicate.status==="completed"&&[...expected,"esp32s3-firmware-manifest.json"].every(n=>names.has(n)))
+   return {job:publicJob(duplicate),created:false};
+  // Expired or failed imports can be reconstructed from verified GitHub artifacts.
+  duplicate.parameters.expired_run_id=duplicate.parameters.run_id;
+  delete duplicate.parameters.run_id;
  }
  const id=uid(),now=new Date().toISOString();
  const job={id,planId:null,capability:"firmware.esp_idf.import_build",
