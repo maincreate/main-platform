@@ -357,27 +357,6 @@
             "sha256": "dbb7db88869b985404757270c4b7e3a62a701759e0c224722a8cfa2414d08180",
             "source": "https://github.com/espressif/idf-im-ui/releases/tag/v0.21.1"
           }
-        ],
-        "validatedRecipes": [
-          {
-            "id": "esp32-s3-lvgl8-expressions",
-            "title": "Smooth procedural expressions on ESP32-S3",
-            "status": "physically-validated",
-            "validatedOn": "2026-12-06",
-            "hardware": "Waveshare ESP32-S3-Touch-LCD-1.85B (SKU 34554)",
-            "dependencies": [
-              "ESP-IDF 5.5.6",
-              "LVGL 8.4.0"
-            ],
-            "reference": "https://github.com/BuilderBench/esp32-expression/tree/c71df9cb3f9e911e43e54dca5d901209a70e7511",
-            "notes": "docs/toolkits/esp32-s3-lvgl8-expressions.md",
-            "tips": [
-              "Keep the physically validated board support package and display driver pinned.",
-              "Use time-based exponential easing, cached geometry/color updates, hidden inactive primitives, dirty-region redraws, and no dynamic shadows or transforms.",
-              "Stress-test rapid eye darts, double blinks and mood changes; verify physical behavior, not just timer frequency.",
-              "Use timestamped camera capture and verified firmware artifacts; camera FPS is not display FPS."
-            ]
-          }
         ]
       },
       {
