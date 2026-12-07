@@ -3,6 +3,7 @@
  * Production writes only accept a successful main-branch Actions run with
  * verified source, board profile, toolchain and binary hashes.
  */
+import {createHash} from "node:crypto";
 import {decodeFirmwareZip,validateExpressionArtifacts,validateGenericArtifacts} from "./github_firmware_import.mjs";
 const REPOSITORY="BuilderBench/esp32-expression";
 const WORKFLOW=".github/workflows/arduino-build.yml";
@@ -14,6 +15,18 @@ const success=(run,repository)=>run?.head_repository?.full_name?.toLowerCase()==
  /^[a-f0-9]{40}$/.test(run.head_sha||"")&&
  Number.isSafeInteger(run.id);
 
+export function archiveIdentity(run,artifact,bytes){
+ if(!Number.isSafeInteger(run?.id)||run.id<1||!Number.isSafeInteger(run.run_attempt)||run.run_attempt<1||
+    !Number.isSafeInteger(run.workflow_id)||run.workflow_id<1||
+    typeof run.path!=="string"||!/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(run.path)||
+    !Number.isSafeInteger(artifact?.id)||artifact.id<1||
+    !/^sha256:[a-f0-9]{64}$/.test(artifact.digest||""))
+  throw err("GitHub workflow, attempt and artifact digest are required");
+ const digest="sha256:"+createHash("sha256").update(bytes).digest("hex");
+ if(digest!==artifact.digest||bytes.length!==artifact.size_in_bytes)
+  throw err("Downloaded archive does not match GitHub artifact digest and size");
+ return {artifactId:artifact.id,artifactDigest:digest,runAttempt:run.run_attempt,workflowId:run.workflow_id,workflow:run.path};
+}
 export async function fetchVerifiedExpressionFirmware({token,runId,repository=REPOSITORY,fetchImpl=fetch}){
  if(!/^[\w.-]+\/[\w.-]+$/.test(repository))throw err("Invalid repository");
  const BASE="https://api.github.com/repos/"+repository;
@@ -60,7 +73,9 @@ export async function fetchVerifiedExpressionFirmware({token,runId,repository=RE
   if(length>12*1024*1024)throw err("Firmware archive size limit exceeded");
   chunks.push(Buffer.from(chunk));
  }
- const files=decodeFirmwareZip(Buffer.concat(chunks));
+ const archive=Buffer.concat(chunks);
+ const provenance=archiveIdentity(run,matching[0],archive);
+ const files=decodeFirmwareZip(archive);
  const validated=files.has("firmware-build.json")?validateGenericArtifacts(files,{repository,revision:run.head_sha}):validateExpressionArtifacts(files,{repository,revision:run.head_sha});
- return {...validated,runId:run.id,artifactId:matching[0].id,workflow:run.path};
+ return {...validated,runId:run.id,...provenance};
 }

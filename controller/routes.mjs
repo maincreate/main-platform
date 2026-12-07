@@ -5,7 +5,7 @@ import {join} from "node:path";
 import {loggingConfig,validateLogging,inheritedLogging,recordLoggingAck,loggingView,configureLogging,emitLog,sendLog} from "./remote_logging.mjs";
 import {HOST_RELEASE,supportsRemoteHostUpgrade,hostDistributionRoute,adminHostRoute,agentHostRoute,removalActivity,queueManagedHostUpgrade,pendingHostUpgrade} from "./host_routes.mjs";
 import {storageRoute} from "./storage.mjs";
-import {fabricCall,approveJob,claimJob,reportJob,reportJobProgress,agentAsset,fabricStats,runnerHasExecutableFabricWork,importReviewedFirmwareBuild,observedFlashIdentity,findDeploymentEvidence,activeDeviceFlash} from "./fabric.mjs";
+import {fabricCall,approveJob,claimJob,reportJob,reportJobProgress,agentAsset,fabricStats,runnerHasExecutableFabricWork,runnerHasActiveFabricWork,importReviewedFirmwareBuild,observedFlashIdentity,findDeploymentEvidence,activeDeviceFlash} from "./fabric.mjs";
 import {decodeFirmwareZip,validateExpressionArtifacts} from "./github_firmware_import.mjs";
 import {fetchVerifiedExpressionFirmware} from "./firmware_deployment_source.mjs";
 import {reportDevices,listDevices,renameDevice,deviceOverview} from "./devices.mjs";
@@ -422,7 +422,7 @@ async function deployExpressionFirmware(input,actor="mcp:authorized-client"){
    // without matching the caller's exact requested or latest main revision.
    if(current.status==="awaiting_approval"){
     const verified=await resolveBuild();
-    if(current.source_revision!==verified.revision||current.source_run_id!==verified.runId)
+    if(current.source_revision!==verified.revision||current.source_run_id!==verified.runId||current.source_artifact_id!==verified.artifactId||current.source_artifact_digest!==verified.artifactDigest||current.source_run_attempt!==verified.runAttempt)
      throw Object.assign(new Error("Existing pending deployment references a different firmware revision; cancel it before requesting the new build"),{status:409});
    }
    if(current.status==="awaiting_approval"&&
@@ -438,7 +438,7 @@ async function deployExpressionFirmware(input,actor="mcp:authorized-client"){
   const build=await resolveBuild();
   const source=importReviewedFirmwareBuild({repository:input.repository,
    revision:build.revision,runId:build.runId,runnerId:runner.id,
-   images:build.images,sourceSha256:build.sourceSha256,framework:build.framework,frameworkVersion:build.frameworkVersion,target:build.target}).job;
+   images:build.images,sourceSha256:build.sourceSha256,artifactId:build.artifactId,artifactDigest:build.artifactDigest,runAttempt:build.runAttempt,workflowId:build.workflowId,workflow:build.workflow,framework:build.framework,frameworkVersion:build.frameworkVersion,target:build.target}).job;
    if(build.target==="esp32p4"&&observed.chip!=="ESP32-P4")throw Object.assign(new Error("Firmware target does not match observed device"),{status:409});
   const evidence=findDeploymentEvidence({runnerId:runner.id,port:target.port,mac,
    sourceJobId:source.id});
@@ -452,7 +452,7 @@ async function deployExpressionFirmware(input,actor="mcp:authorized-client"){
   }
   return {deployment:job,reused:false,authorization,
    repository:input.repository,source_revision:build.revision,
-   github_run_id:build.runId,source_job_id:source.id,
+   github_run_id:build.runId,github_artifact_id:build.artifactId,github_artifact_digest:build.artifactDigest,github_run_attempt:build.runAttempt,source_job_id:source.id,
    device_id:target.id,device_mac:mac,
    note:authorization==="administrator_required"?
     "Firmware is imported and verified but the device write is pending a scoped administrator delegation or one-time portal approval.":
@@ -654,7 +654,7 @@ export async function localRoute(req) {
       }
       // Rotate before exposing connection state or using the credential.
       await refreshGithubAuthorization();
-       const hostResponse=await adminHostRoute(req,{state,save,body,reply,deny,rnd,digest,session,seal,unseal,githubIdentityCurrent,limited,verifyPassword});
+       const hostResponse=await adminHostRoute(req,{state,save,body,reply,deny,rnd,digest,session,seal,unseal,githubIdentityCurrent,limited,verifyPassword,runnerHasExecutableFabricWork});
        if(hostResponse)return hostResponse;
        const storageResponse=await storageRoute(req,{state,save,body,reply,deny});
        if(storageResponse)return storageResponse;
@@ -1526,7 +1526,7 @@ export async function localRoute(req) {
       }
       return deny(404,"Unknown management endpoint");
     }
-    const agentHostResponse=await agentHostRoute(req,{state,save,body,reply,deny,digest,equal,unseal,rnd,githubIdentityCurrent});
+    const agentHostResponse=await agentHostRoute(req,{state,save,body,reply,deny,digest,equal,unseal,rnd,githubIdentityCurrent,runnerHasActiveFabricWork});
      if(agentHostResponse)return agentHostResponse;
      if(path==="/api/agent/enroll"&&method==="POST"){
       const b=await body(req),s=state();

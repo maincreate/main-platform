@@ -401,6 +401,7 @@ export async function adminHostRoute(req,ctx){
    return deny(422,'Remote upgrades require a managed Linux ARM64 or x64 builder');
   if(!builderFresh(host))return deny(409,'Builder must be reachable before upgrading');
   if(host.decommission)return deny(409,'Finish or reconcile builder removal before upgrading');
+  if(ctx.runnerHasExecutableFabricWork?.(host))return deny(409,'Builder has active or executable queued Fabric work; retry after it drains');
   const release=HOST_RELEASE;
   if(host.hostVersion===release)return deny(409,'Host Service is already up to date');
   // Older agents expect the previous binary and service paths. Migrate them manually.
@@ -444,6 +445,7 @@ export async function agentHostRoute(req,ctx){
   reconcileStorage(s,runner.id);
   const action=s.hostActions.find(a=>a.runnerId===runner.id&&a.status==='queued'&&actionLeaseActive(a));
   if(!action){save(s);return reply({action:null})}
+  if(action.type==='host.upgrade'&&ctx.runnerHasActiveFabricWork?.(runner)){save(s);return reply({action:null})}
   if(Date.now()>=Date.parse(action.expiresAt)){action.status='expired';delete action.secret;save(s);return reply({action:null})}
   const secret=action.secret?unseal(action.secret):null;
   action.status='claimed';action.claimedAt=new Date().toISOString();save(s);
