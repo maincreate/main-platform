@@ -12,6 +12,7 @@ import {internalMcpServiceToken,validOpenAiTunnelId,validOpenAiRuntimeKey,startO
 import {microcontrollerCatalog,compatibilityForDevice} from "./microcontrollers.mjs";
 import {listProjects,syncProjects} from "./projects.mjs";
 import {planBuildFlashRoute,routeSummaries,validateRouteRemoval} from "./build_flash_routing.mjs";
+import {reconcileToolkitLabels} from "./toolkit_build_labels.mjs";
 import {firmwareWorkflowPreview,provisionRunnerLabel} from "./github_workflow_routing.mjs";
 import {projectSummary,setProjectIgnored,requestRequirementRefresh} from "./project_monitor.mjs";
 import {visibilityDefault,validateRepositoryRequest,createOrganizationRepository} from "./repository_creation.mjs";
@@ -162,8 +163,28 @@ function newSession(req,username) {
   sessions.set(id,{username,csrf,expires:Date.now()+8*3600*1000});
   return reply({authenticated:true,username,csrf},200,{"set-cookie":sessionCookie(req,id)});
 }
+let toolkitReconciliation=null;
+let toolkitReconcilePending=false;
+function requestToolkitReconciliation(){
+ if(toolkitReconciliation){toolkitReconcilePending=true;return;}
+ toolkitReconciliation=(async()=>{
+  await refreshGithubAuthorization();
+  const stored=state(),gh=stored.github||{},org=gh.selectedOrganization;
+  if(!githubIdentityCurrent(gh)||!org)return;
+  const updates=await reconcileToolkitLabels({organization:org,token:unseal(gh.oauthToken),hosts:stored.runners});
+  const next=state();
+  if(next.github?.selectedOrganization!==org)return;
+  for(const update of updates){
+   const host=next.runners.find(h=>h.id===update.id&&h.githubRunnerName===update.name);
+   if(host){host.labels=update.labels;host.toolkitLabelsReconciledAt=update.at;}
+  }
+  if(updates.length)save(next);
+ })().catch(e=>console.warn("Toolkit label reconciliation:",String(e.message).slice(0,160)))
+ .finally(()=>{toolkitReconciliation=null;if(toolkitReconcilePending){toolkitReconcilePending=false;requestToolkitReconciliation();}});
+}
 let automaticProjectSync=null;
 export function refreshProjectMonitoring(){
+  requestToolkitReconciliation();
   const stored=state(),gh=stored.github||{},org=gh.selectedOrganization;
   if(!githubIdentityCurrent(gh)||!org)return;
   try{
@@ -1509,6 +1530,7 @@ export async function localRoute(req) {
         runner.packages=b.packages.map(p=>({name:p.name,version:p.version}));
         runner.packagesObservedAt=runner.lastSeen;
       }
+      const previousToolkitReadiness=JSON.stringify(runner.toolkitBuildReadiness||[]);
       // Toolkit runtime readiness is separate from privileged package inventory.
       if(Array.isArray(b.toolkitBuildReadiness)&&b.toolkitBuildReadiness.length<=32&&
        b.toolkitBuildReadiness.every(p=>p&&typeof p.family==="string"&&/^[a-z0-9-]{1,40}$/.test(p.family)&&
@@ -1526,7 +1548,9 @@ export async function localRoute(req) {
        try{queueManagedHostUpgrade(s,runner,rnd,{fabricBusy:runnerHasExecutableFabricWork(runner)})}
        catch(e){console.warn("Managed host upgrade not queued:",e.message)}
       }
-      save(s);return reply({ok:true});
+      save(s);
+      if(previousToolkitReadiness!==JSON.stringify(runner.toolkitBuildReadiness||[]))requestToolkitReconciliation();
+      return reply({ok:true});
     }
     if(path==="/api/agent/devices"&&method==="POST"){
       const b=await body(req),s=state(),token=(req.headers.get("authorization")||"").replace(/^Bearer /i,"");
