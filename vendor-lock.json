@@ -10,12 +10,13 @@
     ]
   },
   "marketplace": {
-    "repository": "https://github.com/maincreate/main-marketplace",
-    "revision": "28a84fc8ed19477a6f27d1211a879cf4be73bba3",
+    "repository": "https://github.com/maincreate/main-toolbox",
+    "revision": "d55e56cad116a8b6cef8104f9216c9bc991c2782",
     "paths": [
       "registry/toolkits.json",
       "registry/microcontrollers.json",
-      "registry/android-devices.json"
+      "registry/android-devices.json",
+      "registry/capability-groups.json"
     ]
   }
 }

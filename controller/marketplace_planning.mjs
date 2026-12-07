@@ -1,9 +1,11 @@
 // Marketplace catalog is the source of truth for toolkit versions and host compatibility.
 import {readFileSync} from "node:fs";
+import {deriveCapabilityGroups} from "./toolkit_capability_levels.mjs";
 
 const toolkitCatalog=JSON.parse(readFileSync(new URL("../registry/toolkits.json",import.meta.url),"utf8"));
 const capabilityCatalog=JSON.parse(readFileSync(new URL("../registry/capabilities.json",import.meta.url),"utf8"));
 if(!Array.isArray(toolkitCatalog)||!Array.isArray(capabilityCatalog))throw new Error("Invalid marketplace or capability catalog");
+const groupDefinitions=JSON.parse(readFileSync(new URL("../registry/capability-groups.json",import.meta.url),"utf8"));
 const capabilityById=new Map(capabilityCatalog.map(capability=>[capability.id,capability]));
 
 const releaseList=Object.freeze(toolkitCatalog.flatMap(toolkit=>(toolkit.versions||[]).map(version=>{
@@ -29,6 +31,8 @@ const releaseList=Object.freeze(toolkitCatalog.flatMap(toolkit=>(toolkit.version
   lifecycle:version.lifecycle||{},
   operations:version.operations||{},
   capabilities:toolkit.capabilities||[],
+  runtimeComponents:version.runtimeComponents||[],
+  capabilityMaturity:deriveCapabilityGroups(version.runtimeComponents,groupDefinitions,capabilityCatalog),
   deviceSupport:version.deviceSupport||{}
  };
 })));
@@ -97,3 +101,5 @@ export function validateAssignment(input){
  }
  return out;
 }
+
+export function capabilityMaturity(release,hosts=[]){return deriveCapabilityGroups(release.runtimeComponents,groupDefinitions,capabilityCatalog,hosts);}

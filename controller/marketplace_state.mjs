@@ -1,7 +1,7 @@
 // One source of truth for the three Marketplace, Projects, and Builders views.
 // A job completion is not an installed version: inventory must be reported by
 // the enrolled Host Service. Never infer an SDK installation from compatibility.
-import {releases,classifyBuilder} from "./marketplace_planning.mjs";
+import {releases,classifyBuilder,capabilityMaturity} from "./marketplace_planning.mjs";
 import {versionSatisfied} from "./project_monitor.mjs";
 
 const packageNames={"arduino-cli":"arduino-cli","esp-idf":"esp-idf","android-sdk":"android-sdk","android-adb":"adb","nodejs":"node"};
@@ -82,6 +82,6 @@ export function marketplaceView(hosts,operations=[],jobs=[],projects=[]){
   installed:all.filter(r=>verifiedInstall(host,r)).map(r=>({family:r.family,version:r.version})),
   packages:(host.packages||[]).map(p=>({name:p.name,version:p.version}))
  }));
- return {software,releases:all,hosts:hostRows,operations:operationRows,
+ return {software,releases:all.map(release=>({...release,capabilityMaturity:capabilityMaturity(release,hostRows.filter(h=>h.fabric_ready&&h.installed.some(i=>i.family===release.family&&i.version===release.version)))})),hosts:hostRows,operations:operationRows,
   projects:projects.slice(0,100).map(p=>({name:p.fullName,readiness:projectReadiness(p.requirements,hosts)}))};
 }

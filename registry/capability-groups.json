@@ -1,0 +1,27 @@
+[
+  {
+    "id": "development",
+    "name": "Development",
+    "level": 1
+  },
+  {
+    "id": "observability",
+    "name": "Observability",
+    "level": 2
+  },
+  {
+    "id": "interaction",
+    "name": "Interaction",
+    "level": 3
+  },
+  {
+    "id": "validation",
+    "name": "Validation",
+    "level": 4
+  },
+  {
+    "id": "advanced-diagnostics",
+    "name": "Advanced diagnostics",
+    "level": 5
+  }
+]

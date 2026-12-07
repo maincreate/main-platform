@@ -32,13 +32,15 @@ function targetStatus(host,release){
 function button(text,cls,onClick){const b=el("button",text,cls);b.type="button";b.addEventListener("click",onClick);return b;}
 function softwareTile(entry,compact=false){
  const card=el("article",undefined,compact?"mc-store-card mc-store-feature":"mc-store-card");
- const icon=el("div",({["esp-idf"]:"◈",["arduino-cli"]:"⌘",["android-sdk"]:"▣",["android-adb"]:"◉"}[entry.id]||"◇"),"mc-store-icon");
+ const icon=el("div","◇","mc-store-icon");
  const head=el("div",undefined,"mc-store-card-head");
  const body=el("div");body.append(el("strong",entry.name),el("small",entry.category||"Toolkit"));
  head.append(icon,body);card.append(head);
  const releases=versionsFor(entry.id);
  const meta=el("div",undefined,"mc-store-card-meta");
  meta.append(el("span",releases.length+" release"+(releases.length===1?"":"s")));
+ const level=Math.max(0,...releases.map(r=>r.capabilityMaturity?.supportedLevel||0));
+ if(level)meta.append(el("span","Capability level "+level+" (highest release)"));
  if(entry.installed_host_count)meta.append(el("span","● "+entry.installed_host_count+" installed"));
  if(entry.recommended_for_projects)meta.append(el("span",entry.recommended_for_projects+" project"+(entry.recommended_for_projects===1?"":"s")));
  card.append(meta,button("View software","mc-store-card-action",()=>openFamily(entry.id)));
@@ -54,9 +56,9 @@ function draw(){
  $("marketplaceRecommendedSection").hidden=view!=="browse"||!!keyword;
  const recommended=store.software.filter(s=>s.recommended_for_projects>0)
   .sort((a,b)=>b.recommended_for_projects-a.recommended_for_projects);
- const top=recommended.length?recommended:store.software.filter(x=>["esp-idf","arduino-cli"].includes(x.id));
+ const top=recommended.length?recommended:[...store.software].sort((a,b)=>b.installed_host_count-a.installed_host_count||a.name.localeCompare(b.name));
  $("marketplaceRecommendationInfo").textContent=recommended.length?
-  "Based on detected software requirements in your projects":"Featured developer toolkits";
+  "Based on detected software requirements in your projects":"Installed and cataloged developer toolkits";
  $("marketplaceRecommended").replaceChildren(...top.slice(0,3).map(s=>softwareTile(s,true)));
  const matching=store.software.filter(s=>(view!=="installed"||s.installed_host_count>0)&&
   (!keyword||[s.name,s.id,s.category,...versionsFor(s.id).map(r=>r.version)].join(" ").toLowerCase().includes(keyword)));
@@ -96,8 +98,24 @@ function openFamily(family,version=null){
  updateDetail();
  $("marketplaceDetail").showModal();
 }
+function drawCapabilityGroups(release){
+ const container=$("marketplaceCapabilityGroups"),m=release?.capabilityMaturity;
+ container.replaceChildren();container.hidden=!m?.groups?.length;
+ if(container.hidden)return;
+ container.append(el("h3","Capability maturity"),p("Supported level: "+(m.supportedLevel||"Not yet qualified")+" · Available on enrolled builders: "+(m.availableLevel||"Not yet qualified")));
+ for(const group of m.groups){
+  const section=el("section",undefined,"mc-store-capability-group");
+  section.append(el("strong","L"+group.level+" · "+group.name),p(group.available?"Available on a compatible builder":group.supported?"Validated · builder unavailable":group.state==="validated"?"Validated · platform executor unavailable":group.state==="pilot"?"Pilot":"Planned"));
+  const items=el("ul");
+  for(const c of group.components){
+   const item=el("li");item.append(el("span",c.name+" · "+c.validation+" · "+c.policy));
+   if(c.note)item.append(el("small",c.note));items.append(item);
+  }
+  section.append(items);container.append(section);
+ }
+}
 function updateDetail(){
- const release=activeVersion;if(!release)return;
+ const release=activeVersion;drawCapabilityGroups(release);if(!release)return;
  const compatible=store.hosts.filter(h=>release.targets.some(t=>t.os===h.os&&t.arch===h.arch&&t.status==="supported"));
  const installed=store.hosts.filter(h=>observed(h,release));
  $("marketplaceLocations").textContent=installed.length+" of "+store.hosts.length+" builders";

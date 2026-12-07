@@ -340,7 +340,7 @@
         "constraints": [
           "A build runner and a firmware deployment runner may be different machines; pass a signed artifact manifest between them.",
           "Register GitHub labels only after the exact version and capability are verified on that runner.",
-          "The current ESP-IDF build adapter is partial until it enforces the marketplace-selected installed version."
+          "The current ESP-IDF build adapter is partial until it enforces the toolbox-selected installed version."
         ],
         "installers": [
           {
@@ -356,6 +356,179 @@
             "artifact": "eim-cli-linux-aarch64-v0.21.1.zip",
             "sha256": "dbb7db88869b985404757270c4b7e3a62a701759e0c224722a8cfa2414d08180",
             "source": "https://github.com/espressif/idf-im-ui/releases/tag/v0.21.1"
+          }
+        ],
+        "runtimeComponents": [
+          {
+            "id": "build",
+            "name": "Firmware build",
+            "policy": "required",
+            "validation": "pilot",
+            "capabilityIds": [
+              "firmware.esp_idf.build"
+            ],
+            "required": true,
+            "note": "GitHub build flow exists; native version-scoped build adapter remains partial.",
+            "group": "development"
+          },
+          {
+            "id": "deploy",
+            "name": "Firmware deployment",
+            "policy": "required",
+            "validation": "pilot",
+            "capabilityIds": [
+              "firmware.esp_idf.flash"
+            ],
+            "required": true,
+            "note": "Release-specific evidence required.",
+            "group": "development"
+          },
+          {
+            "id": "identify",
+            "name": "Device identification",
+            "policy": "preferred",
+            "validation": "pilot",
+            "capabilityIds": [
+              "firmware.esp_idf.probe"
+            ],
+            "required": false,
+            "group": "development"
+          },
+          {
+            "id": "install",
+            "name": "SDK installation",
+            "policy": "preferred",
+            "validation": "validated",
+            "capabilityIds": [
+              "sdk.esp_idf.install"
+            ],
+            "required": false,
+            "note": "Exact SDK installation verified on Linux builders.",
+            "group": "development"
+          },
+          {
+            "id": "runtime-console",
+            "name": "Runtime serial logs",
+            "policy": "preferred",
+            "validation": "pilot",
+            "capabilityIds": [
+              "device.serial.capture.start",
+              "device.serial.capture.read"
+            ],
+            "required": true,
+            "note": "Shared serial executor exists; release-specific validation pending.",
+            "group": "observability"
+          },
+          {
+            "id": "capture-stop",
+            "name": "Stop log capture",
+            "policy": "preferred",
+            "validation": "pilot",
+            "capabilityIds": [
+              "device.serial.capture.stop"
+            ],
+            "required": false,
+            "group": "observability"
+          },
+          {
+            "id": "crash-diagnostics",
+            "name": "Crash diagnostics",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "observability"
+          },
+          {
+            "id": "reset",
+            "name": "Device reset",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "observability"
+          },
+          {
+            "id": "telemetry",
+            "name": "Runtime telemetry",
+            "policy": "optional",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "observability"
+          },
+          {
+            "id": "synthetic-input",
+            "name": "Synthetic touch",
+            "policy": "preferred",
+            "validation": "pilot",
+            "capabilityIds": [],
+            "required": true,
+            "note": "Opt-in LVGL pointer adapter; firmware compilation and physical interaction verification required.",
+            "group": "interaction",
+            "implementation": {
+              "id": "maincreate.input.lvgl",
+              "version": "0.1.0",
+              "path": "components/maincreate_input",
+              "dependencies": [
+                "lvgl",
+                "bidirectional-transport"
+              ]
+            }
+          },
+          {
+            "id": "display-inspection",
+            "name": "Display inspection",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "interaction"
+          },
+          {
+            "id": "test-execution",
+            "name": "Automated test execution",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "validation"
+          },
+          {
+            "id": "assertions",
+            "name": "Assertions",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "validation"
+          },
+          {
+            "id": "debug-control",
+            "name": "Debug control",
+            "policy": "optional",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "advanced-diagnostics"
+          },
+          {
+            "id": "profiling",
+            "name": "Performance profiling",
+            "policy": "optional",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "advanced-diagnostics"
+          },
+          {
+            "id": "trace",
+            "name": "Execution tracing",
+            "policy": "optional",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "advanced-diagnostics"
           }
         ]
       },
@@ -676,7 +849,7 @@
         "constraints": [
           "A build runner and a firmware deployment runner may be different machines; pass a signed artifact manifest between them.",
           "Register GitHub labels only after the exact version and capability are verified on that runner.",
-          "The current ESP-IDF build adapter is partial until it enforces the marketplace-selected installed version."
+          "The current ESP-IDF build adapter is partial until it enforces the toolbox-selected installed version."
         ],
         "installers": [
           {
@@ -692,6 +865,179 @@
             "artifact": "eim-cli-linux-aarch64-v0.21.1.zip",
             "sha256": "dbb7db88869b985404757270c4b7e3a62a701759e0c224722a8cfa2414d08180",
             "source": "https://github.com/espressif/idf-im-ui/releases/tag/v0.21.1"
+          }
+        ],
+        "runtimeComponents": [
+          {
+            "id": "build",
+            "name": "Firmware build",
+            "policy": "required",
+            "validation": "pilot",
+            "capabilityIds": [
+              "firmware.esp_idf.build"
+            ],
+            "required": true,
+            "note": "GitHub build flow exists; native version-scoped build adapter remains partial.",
+            "group": "development"
+          },
+          {
+            "id": "deploy",
+            "name": "Firmware deployment",
+            "policy": "required",
+            "validation": "validated",
+            "capabilityIds": [
+              "firmware.esp_idf.flash"
+            ],
+            "required": true,
+            "note": "Version-matched firmware flash and readback exercised on a compatible target; target-specific checks still apply.",
+            "group": "development"
+          },
+          {
+            "id": "identify",
+            "name": "Device identification",
+            "policy": "preferred",
+            "validation": "validated",
+            "capabilityIds": [
+              "firmware.esp_idf.probe"
+            ],
+            "required": false,
+            "group": "development"
+          },
+          {
+            "id": "install",
+            "name": "SDK installation",
+            "policy": "preferred",
+            "validation": "validated",
+            "capabilityIds": [
+              "sdk.esp_idf.install"
+            ],
+            "required": false,
+            "note": "Exact SDK installation verified on Linux builders.",
+            "group": "development"
+          },
+          {
+            "id": "runtime-console",
+            "name": "Runtime serial logs",
+            "policy": "preferred",
+            "validation": "validated",
+            "capabilityIds": [
+              "device.serial.capture.start",
+              "device.serial.capture.read"
+            ],
+            "required": true,
+            "note": "Receive-only USB serial capture and retrieval exercised with this SDK; runtime console must be routed to a compatible port.",
+            "group": "observability"
+          },
+          {
+            "id": "capture-stop",
+            "name": "Stop log capture",
+            "policy": "preferred",
+            "validation": "pilot",
+            "capabilityIds": [
+              "device.serial.capture.stop"
+            ],
+            "required": false,
+            "group": "observability"
+          },
+          {
+            "id": "crash-diagnostics",
+            "name": "Crash diagnostics",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "observability"
+          },
+          {
+            "id": "reset",
+            "name": "Device reset",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "observability"
+          },
+          {
+            "id": "telemetry",
+            "name": "Runtime telemetry",
+            "policy": "optional",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "observability"
+          },
+          {
+            "id": "synthetic-input",
+            "name": "Synthetic touch",
+            "policy": "preferred",
+            "validation": "pilot",
+            "capabilityIds": [],
+            "required": true,
+            "note": "Opt-in LVGL pointer adapter; firmware compilation and physical interaction verification required.",
+            "group": "interaction",
+            "implementation": {
+              "id": "maincreate.input.lvgl",
+              "version": "0.1.0",
+              "path": "components/maincreate_input",
+              "dependencies": [
+                "lvgl",
+                "bidirectional-transport"
+              ]
+            }
+          },
+          {
+            "id": "display-inspection",
+            "name": "Display inspection",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "interaction"
+          },
+          {
+            "id": "test-execution",
+            "name": "Automated test execution",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "validation"
+          },
+          {
+            "id": "assertions",
+            "name": "Assertions",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "validation"
+          },
+          {
+            "id": "debug-control",
+            "name": "Debug control",
+            "policy": "optional",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "advanced-diagnostics"
+          },
+          {
+            "id": "profiling",
+            "name": "Performance profiling",
+            "policy": "optional",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "advanced-diagnostics"
+          },
+          {
+            "id": "trace",
+            "name": "Execution tracing",
+            "policy": "optional",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": false,
+            "group": "advanced-diagnostics"
           }
         ]
       }
@@ -820,6 +1166,37 @@
         },
         "constraints": [
           "Board cores and upload protocols are separate versioned dependencies; installing Arduino CLI alone does not enable flashing."
+        ],
+        "runtimeComponents": [
+          {
+            "id": "install",
+            "name": "SDK installation",
+            "policy": "preferred",
+            "validation": "validated",
+            "capabilityIds": [
+              "sdk.arduino_cli.install"
+            ],
+            "required": false,
+            "group": "development"
+          },
+          {
+            "id": "build",
+            "name": "Sketch build",
+            "policy": "required",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "development"
+          },
+          {
+            "id": "deploy",
+            "name": "Sketch deployment",
+            "policy": "required",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "development"
+          }
         ]
       }
     ]
@@ -1068,6 +1445,19 @@
             ],
             "validation": "java -version",
             "reason": "Android SDK command-line tools and Gradle builds require a supported JDK; Main{Create} verifies JDK 17 or newer and does not silently replace a host Java installation."
+          }
+        ],
+        "runtimeComponents": [
+          {
+            "id": "build",
+            "name": "Android application build",
+            "policy": "required",
+            "validation": "pilot",
+            "capabilityIds": [
+              "android.app.build"
+            ],
+            "required": true,
+            "group": "development"
           }
         ]
       }
@@ -1343,6 +1733,37 @@
           "Linux ARM64 ADB is distribution-managed; its exact package version is recorded from the signed OS package and verified at runtime.",
           "The EPD-42S profile requires Android 5.1.1/API 22 and armeabi-v7a compatibility.",
           "Only APK package artifacts are backed up/restored; private app data and full-device images are out of scope."
+        ],
+        "runtimeComponents": [
+          {
+            "id": "deploy",
+            "name": "Application deployment",
+            "policy": "required",
+            "validation": "pilot",
+            "capabilityIds": [
+              "android.app.deploy"
+            ],
+            "required": true,
+            "group": "development"
+          },
+          {
+            "id": "runtime-console",
+            "name": "Logcat",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "observability"
+          },
+          {
+            "id": "synthetic-input",
+            "name": "ADB input",
+            "policy": "preferred",
+            "validation": "planned",
+            "capabilityIds": [],
+            "required": true,
+            "group": "interaction"
+          }
         ]
       }
     ]
