@@ -439,7 +439,7 @@ async function deployExpressionFirmware(input,actor="mcp:authorized-client"){
   const source=importReviewedFirmwareBuild({repository:input.repository,
    revision:build.revision,runId:build.runId,runnerId:runner.id,
    images:build.images,sourceSha256:build.sourceSha256,framework:build.framework,frameworkVersion:build.frameworkVersion,target:build.target}).job;
-   if(build.target==="esp32p4")throw Object.assign(new Error("ESP32-P4 artifact verified and imported; P4 physical writer requires a compatible Host release"),{status:409});
+   if(build.target==="esp32p4"&&observed.chip!=="ESP32-P4")throw Object.assign(new Error("Firmware target does not match observed device"),{status:409});
   const evidence=findDeploymentEvidence({runnerId:runner.id,port:target.port,mac,
    sourceJobId:source.id});
   const plan=fabricCall("maincreate_plan",{capability:"firmware.esp_idf.flash",

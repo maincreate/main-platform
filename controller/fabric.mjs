@@ -359,12 +359,12 @@ export function observedFlashIdentity({runnerId,port}){
   const a=s.assets.find(a=>a.jobId===j.id&&a.name==="esp32-security-info.json"&&a.complete&&j.assetIds?.includes(a.id));
   if(!a||sha(readFileSync(assetFile(a.id)))!==a.sha256)continue;
   let report;try{report=JSON.parse(readFileSync(assetFile(a.id),"utf8"))}catch{continue}
-  if(report.schema===1&&report.chip==="ESP32-S3"&&report.flash_size==="16MB"&&
+  if(report.schema===1&&((report.chip==="ESP32-S3"&&report.flash_size==="16MB")||(report.chip==="ESP32-P4"&&report.flash_size==="32MB"))&&
    report.port===port&&report.mac===j.parameters?.expected_mac&&
    /^[a-f0-9]{2}(:[a-f0-9]{2}){5}$/.test(report.mac))
-    return {mac:report.mac,security_job_id:j.id,observed_at:j.completedAt};
+    return {mac:report.mac,chip:report.chip,flash_size:report.flash_size,security_job_id:j.id,observed_at:j.completedAt};
  }
- throw error(409,"Connected device requires a recent authenticated ESP32-S3 identity/security preflight");
+ throw error(409,"Connected device requires a recent authenticated ESP32 identity/security preflight");
 }
 export function findDeploymentEvidence({runnerId,port,mac,sourceJobId}){
  if(!validRunnerId(runnerId)||
@@ -507,8 +507,9 @@ export function agentAsset(runner,args){
   const source=s.jobs.find(x=>x.id===args.source_job_id&&
    x.status==="completed"&&["firmware.esp_idf.smoke_build","firmware.esp_idf.import_build"].includes(x.capability));
   if(!source)throw error(403,"Approved firmware source build not available");
-  const allowed=["esp32s3-firmware.bin","esp32s3-bootloader.bin",
-   "esp32s3-partitions.bin","esp32s3-firmware-manifest.json"];
+  const target=source.parameters?.target||"esp32s3";
+  if(!["esp32s3","esp32p4"].includes(target))throw error(403,"Unsupported source target");
+  const allowed=["firmware.bin","bootloader.bin","partitions.bin","firmware-manifest.json"].map(n=>target+"-"+n);
   if(!allowed.includes(args.name))throw error(403,"Firmware source filename not approved");
   const asset=s.assets.find(a=>a.jobId===source.id&&a.name===args.name&&a.complete);
   if(!asset||!source.assetIds.includes(asset.id))throw error(404,"Source artifact incomplete");
