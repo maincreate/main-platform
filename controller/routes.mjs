@@ -1509,6 +1509,19 @@ export async function localRoute(req) {
         runner.packages=b.packages.map(p=>({name:p.name,version:p.version}));
         runner.packagesObservedAt=runner.lastSeen;
       }
+      // Toolkit runtime readiness is separate from privileged package inventory.
+      if(Array.isArray(b.toolkitBuildReadiness)&&b.toolkitBuildReadiness.length<=32&&
+       b.toolkitBuildReadiness.every(p=>p&&typeof p.family==="string"&&/^[a-z0-9-]{1,40}$/.test(p.family)&&
+        typeof p.version==="string"&&/^\d+\.\d+\.\d+$/.test(p.version)&&
+        ["ready","failed"].includes(p.state)&&p.runnerIdentity==="maincreate-runner"&&
+        p.hostVersion===runner.hostVersion&&typeof p.verifiedAt==="string"&&
+        Number.isFinite(Date.parse(p.verifiedAt))&&Date.parse(p.verifiedAt)<=Date.now())){
+       runner.toolkitBuildReadiness=b.toolkitBuildReadiness.map(p=>({
+        family:p.family,version:p.version,state:p.state,runnerIdentity:p.runnerIdentity,
+        hostVersion:p.hostVersion,verifiedAt:p.verifiedAt}));
+      }else if(b.toolkitBuildReadiness!==undefined){
+       runner.toolkitBuildReadiness=[];
+      }
       if(runner.hostVersion&&process.env.MAIN_AUTO_HOST_UPGRADE!=="0"){
        try{queueManagedHostUpgrade(s,runner,rnd,{fabricBusy:runnerHasExecutableFabricWork(runner)})}
        catch(e){console.warn("Managed host upgrade not queued:",e.message)}
