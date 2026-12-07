@@ -163,6 +163,25 @@ function newSession(req,username) {
   sessions.set(id,{username,csrf,expires:Date.now()+8*3600*1000});
   return reply({authenticated:true,username,csrf},200,{"set-cookie":sessionCookie(req,id)});
 }
+function queueToolkitRefresh(input){
+ const stored=state(),now=Date.now(),runnerId=input.runner_id??input.runnerId;
+ if(runnerId!==undefined&&typeof runnerId!=="string")throw Object.assign(Error("Invalid runner ID"),{status:422});
+ const hosts=stored.runners.filter(h=>runnerId===undefined||h.id===runnerId);
+ if(!hosts.length)throw Object.assign(Error("No matching builders"),{status:404});
+ const queued=[],skipped=[];
+ for(const host of hosts){
+  const active=(stored.hostActions||[]).find(a=>a.runnerId===host.id&&["queued","claimed"].includes(a.status)&&Date.parse(a.expiresAt)>now);
+  if(!host.managedHost||!host.githubRunnerName||host.decommission||Date.now()-Date.parse(host.lastSeen||"")>120000||!Number.isFinite(Date.parse(host.lastSeen))||!/^0\.8\.(?:3[89]|[4-9]\d|\d{3,})$/.test(host.hostVersion||"")||active){
+   skipped.push({id:host.id,name:host.name,reason:active?"Host action already active":"Builder unavailable or requires Host Service 0.8.38+"});continue;
+  }
+  const action={id:rnd(),runnerId:host.id,runnerName:host.name,type:"toolkit.refresh",status:"queued",createdAt:new Date(now).toISOString(),expiresAt:new Date(now+15*60*1000).toISOString()};
+  stored.hostActions=[...(stored.hostActions||[]),action];
+  queued.push({id:host.id,name:host.name,actionId:action.id});
+ }
+ if(queued.length)save(stored);
+ requestToolkitReconciliation();
+ return {queued,skipped};
+}
 let toolkitReconciliation=null;
 let toolkitReconcilePending=false;
 function requestToolkitReconciliation(){
@@ -1229,6 +1248,9 @@ export async function localRoute(req) {
           events:events.filter(e=>Date.parse(e.time)>=now-span&&Date.parse(e.time)<=now)
             .sort((a,b)=>a.time.localeCompare(b.time))});
       }
+      if(path==="/api/local/builders/toolkit-refresh"&&method==="POST"){
+        try{return reply(queueToolkitRefresh(await body(req)));}catch(e){return deny(e.status||422,e.message);}
+      }
       if(path==="/api/local/overview"&&method==="GET"){
         const stored=state(),current=session(req);
         return reply({
@@ -1578,6 +1600,11 @@ export async function localRoute(req) {
         if(path==="/api/agent/jobs/complete")return reply(reportJob(runner,b));
         return reply(agentAsset(runner,b));
       }catch(e){return deny(e.status||422,e.message);}
+    }
+    if(path==="/api/internal/builders/toolkit-refresh"&&method==="POST"){
+      if(!internalServiceAuthorized(req))return deny(401,"Unauthorized internal service");
+      if(limited("toolkit-refresh:mcp",12))return deny(429,"Too many toolkit refresh requests");
+      try{return reply(queueToolkitRefresh(await body(req)));}catch(e){return deny(e.status||422,e.message);}
     }
     if(path==="/api/internal/deploy/firmware"&&method==="POST"){
       if(!internalServiceAuthorized(req))return deny(401,"Unauthorized");
