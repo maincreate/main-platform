@@ -847,7 +847,7 @@
     "kind": "action",
     "risk": "read",
     "state": "available",
-    "description": "Start an explicitly requested receive-only USB serial capture for 10–600 seconds, retaining a timestamped rolling 256 KiB on the builder; reconnect only to the original USB identity. No firmware write or intentional reset.",
+    "description": "Start an explicitly requested receive-only USB serial capture for 10–1800 seconds, retaining a timestamped rolling 256 KiB on the builder; reconnect only to the original USB identity. No firmware write or intentional reset.",
     "platforms": [
       "linux"
     ],
@@ -871,7 +871,7 @@
         },
         "duration_seconds": {
           "type": "string",
-          "pattern": "^(?:[1-9][0-9]|[1-5][0-9]{2}|600)$"
+          "pattern": "^(?:[1-9][0-9]|[1-9][0-9]{2}|1[0-7][0-9]{2}|1800)$"
         }
       },
       "required": [
