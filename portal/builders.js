@@ -485,20 +485,60 @@ function builderHealth(host,signals){
     signals.software.level!=="good"||signals.github.level!=="good"||signals.fabric.level!=="good")return "Degraded";
  return "Online";
 }
-function renderBuilders(){
- const holder=$("runners-list");holder.replaceChildren();
+// Reconcile inventory by stable IDs. Polling must never reset expanded details,
+ // focused controls, or an in-progress label edit.
+ function updateInventory(holder,table){
+  const current=holder.querySelector("table");
+  if(!current){holder.replaceChildren(table);return;}
+  const body=current.tBodies[0],incoming=table.tBodies[0];
+  const old=new Map(Array.from(body.rows,row=>[row.dataset.inventoryId,row]));
+  let index=0;
+  for(const next of Array.from(incoming.rows)){
+   const row=old.get(next.dataset.inventoryId);
+   if(!row){body.insertBefore(next,body.rows[index]||null);index++;continue;}
+   old.delete(next.dataset.inventoryId);
+   const freshCells=Array.from(next.cells);
+   for(let i=0;i<freshCells.length;i++){
+    const cell=row.cells[i],fresh=freshCells[i];
+    if(cell.querySelector(".maincreate-runner-label-editor")||
+       (holder.id==="githubRunners"&&i===5&&row.querySelector(".maincreate-runner-label-editor")))continue;
+    if(cell.innerHTML===fresh.innerHTML)continue;
+    const details=cell.querySelector("details"),newDetails=fresh.querySelector("details");
+    if(details&&newDetails&&!details.classList.contains("maincreate-builder-action-menu")){
+     const oldSummary=details.querySelector("summary"),newSummary=newDetails.querySelector("summary");
+     if(oldSummary&&newSummary&&oldSummary.textContent!==newSummary.textContent)oldSummary.textContent=newSummary.textContent;
+     const oldList=details.querySelector("ul"),newList=newDetails.querySelector("ul");
+     if(oldList&&newList&&oldList.innerHTML!==newList.innerHTML)oldList.replaceWith(newList);
+     const oldTags=cell.querySelector(".mc-software-tags"),newTags=fresh.querySelector(".mc-software-tags");
+     if(oldTags&&newTags&&oldTags.innerHTML!==newTags.innerHTML)oldTags.replaceWith(newTags);
+     continue;
+    }
+    if(details&&newDetails&&details.classList.contains("maincreate-builder-action-menu")){
+     const panel=details.querySelector(".maincreate-builder-menu-panel"),newPanel=newDetails.querySelector(".maincreate-builder-menu-panel");
+     if(panel&&newPanel&&panel.innerHTML!==newPanel.innerHTML)panel.replaceWith(newPanel);
+     continue;
+    }
+    cell.replaceWith(fresh);
+   }
+   if(body.rows[index]!==row)body.insertBefore(row,body.rows[index]||null);
+   index++;
+  }
+  for(const row of old.values())row.remove();
+ }
+ function renderBuilders(){
+ const holder=$("runners-list");
  const search=$("builderSearch").value.toLowerCase().trim(),filter=$("builderStatus").value;
  const shown=builders.map(host=>{
   const signals=builderSignals(host);
   return {host,signals,health:builderHealth(host,signals)};
  }).filter(({host,health})=>(filter==="all"||filter===health.toLowerCase())&&
   (!search||[host.name,host.os,host.arch,...(host.packages||[]).map(p=>p.name)].join(" ").toLowerCase().includes(search)));
- if(!shown.length){holder.append(el("p","No builders match this filter."));return}
+ if(!shown.length){holder.replaceChildren(el("p","No builders match this filter."));return}
  const table=el("table",undefined,"inventory-table"),head=el("tr");
  for(const label of ["Hostname","Platform","Build Host","Main{Create} Software","GitHub Registration","Fabric Jobs","Web Client","Toolchains","Status","Actions"])head.append(el("th",label));
  const thead=el("thead");thead.append(head);table.append(thead);const tbody=el("tbody");
  for(const {host,signals,health} of shown){
-  const tr=el("tr");
+  const tr=el("tr");tr.dataset.inventoryId=host.id;
   tr.append(el("td",host.name),el("td",(host.os||"unknown")+" / "+(host.arch||"unknown")));
   for(const [kind,label,signal] of [["server","Build Host",signals.host],["tools","Main{Create} Software",signals.software],["github","GitHub Runner Registration",signals.github],["tools","Fabric Job Executor",signals.fabric]]){
    const cell=el("td");cell.append(statusSignal(kind,label,signal));tr.append(cell);
@@ -579,16 +619,16 @@ function renderBuilders(){
   menu.append(trigger,panel);controls.append(menu);
   tr.append(controls);tbody.append(tr);
  }
- table.append(tbody);holder.append(table);
+ table.append(tbody);updateInventory(holder,table);
 }
 function renderGithub(){
- const holder=$("githubRunners");holder.replaceChildren();
+ const holder=$("githubRunners");
  if(!githubRunners.length){holder.textContent="No organization runners returned. Connect GitHub or check runner-management permissions.";return}
  const table=el("table",undefined,"inventory-table"),head=el("tr");
  for(const label of ["Runner","Platform","Status","Version","Labels","Manage"])head.append(el("th",label));
  const thead=el("thead");thead.append(head);table.append(thead);const tbody=el("tbody");
  for(const runner of githubRunners){
-  const tr=el("tr");tr.append(el("td",runner.name),el("td",runner.os||"—"),
+  const tr=el("tr");tr.dataset.inventoryId=String(runner.id);tr.append(el("td",runner.name),el("td",runner.os||"—"),
    el("td",runner.status+(runner.busy?" · Busy":"")));
   const version=runner.version||null,available=runner.availableVersion||null;
   const software=version?"v"+version:"Not reported";
@@ -623,19 +663,20 @@ function renderGithub(){
   }
   tr.append(labelCell,controls);tbody.append(tr);
  }
- table.append(tbody);holder.append(table);
+ table.append(tbody);updateInventory(holder,table);
 }
+let loadSerial=0;
 async function load(){
+ const serial=++loadSerial;
  const overview=await api("/api/local/overview");
+ const [history,listing]=await Promise.allSettled([api("/api/local/builders/actions"),api("/api/local/builders/github-runners")]);
+ if(serial!==loadSerial)return;
  csrf=overview.csrf;$("username").textContent=overview.username||"administrator";
- builders=overview.runners?.items||[];
- try{
-  const history=await api("/api/local/builders/actions");hostActions=history.actions||[];
- }catch{hostActions=[]}
- try{
-  const listing=await api("/api/local/builders/github-runners");
-  githubRunners=listing.runners||[];renderGithub();
- }catch(e){githubRunners=[];$("githubRunners").textContent=e.message}
+ const previous=new Map(builders.map(host=>[host.id,host]));
+ builders=(overview.runners?.items||[]).map(host=>{const old=previous.get(host.id);if(!old)return host;for(const key of Object.keys(old))if(!(key in host))delete old[key];return Object.assign(old,host);});
+ if(history.status==="fulfilled")hostActions=history.value.actions||[];
+ if(listing.status==="fulfilled"){githubRunners=listing.value.runners||[];renderGithub();}
+ else if(!$("githubRunners").querySelector("table"))$("githubRunners").textContent=listing.reason.message;
  renderBuilders();
 }
 const dialog=$("addBuilderDialog");
@@ -1018,4 +1059,5 @@ $("pairHost").addEventListener("click",async()=>{
 });
 if(new URLSearchParams(location.search).get("add")==="1")openDialog();
 load().catch(e=>status(e.message));
-setInterval(()=>{if(!document.hidden&&!dialog.open)load().catch(()=>{});},12000);
+let polling=false;
+setInterval(async()=>{if(document.hidden||dialog.open||polling)return;polling=true;try{await load();}catch{}finally{polling=false;}},10000);
