@@ -277,7 +277,7 @@
     "kind": "action",
     "risk": "device-read",
     "state": "available",
-    "description": "Read and preserve the complete 16 MiB ESP32-S3 device flash after active MAC/chip/flash-size revalidation; publish four SHA-256 verified private 4MiB chunks and a full-image manifest. No device writes.",
+    "description": "On-demand read-only full flash backup of an actively verified ESP32-family device supported by installed esptool, using detected capacity up to 64 MiB; publish private SHA-256 verified chunks and manifest. No device writes or deployment prerequisite.",
     "platforms": [
       "linux"
     ],
