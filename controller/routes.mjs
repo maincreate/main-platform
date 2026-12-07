@@ -2,6 +2,7 @@ import {randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipher
 import {promisify} from "node:util";
 import {readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, chmodSync} from "node:fs";
 import {join} from "node:path";
+import {loggingConfig,validateLogging,inheritedLogging,recordLoggingAck,loggingView,configureLogging,emitLog,sendLog} from "./remote_logging.mjs";
 import {HOST_RELEASE,supportsRemoteHostUpgrade,hostDistributionRoute,adminHostRoute,agentHostRoute,removalActivity,queueManagedHostUpgrade,pendingHostUpgrade} from "./host_routes.mjs";
 import {storageRoute} from "./storage.mjs";
 import {fabricCall,approveJob,claimJob,reportJob,reportJobProgress,agentAsset,fabricStats,runnerHasExecutableFabricWork,importReviewedFirmwareBuild,observedFlashIdentity,findDeploymentEvidence,activeDeviceFlash} from "./fabric.mjs";
@@ -529,6 +530,7 @@ function githubOnboardingReady(g){
  return githubIdentityCurrent(g)&&typeof g.selectedOrganization==="string"&&g.selectedOrganization.length>0&&
    Array.isArray(g.oauthOrganizations)&&g.oauthOrganizations.some(o=>o.login===g.selectedOrganization);
 }
+export function initializeRemoteLogging(){configureLogging(loggingConfig(state()));}
 export async function localRoute(req) {
   const path=new URL(req.url).pathname,method=req.method;
   const privateApp=process.env.MAIN_REQUIRE_LOGIN!=="0";
@@ -638,6 +640,17 @@ export async function localRoute(req) {
     if(path.startsWith("/api/local/")) {
       const rejected=authorized(req,method!=="GET");
       if(rejected)return rejected;
+      if(path==="/api/local/logging"&&method==="GET")return reply(loggingView(state()));
+      if(path==="/api/local/logging"&&method==="POST"){
+       try{const input=await body(req),s=state();s.remoteLogging=validateLogging(input,loggingConfig(s));save(s);configureLogging(s.remoteLogging);emitLog("info","configuration","Remote logging configuration changed");return reply(loggingView(s));}
+       catch(e){return deny(e.status||422,e.message);}
+      }
+      if(path==="/api/local/logging/test"&&method==="POST"){
+       if(limited("remote-logging-test:"+session(req).username,6))return deny(429,"Too many logging tests");
+       const c=loggingConfig(state());if(!c.enabled)return deny(409,"Save an enabled logging destination first");
+       try{await sendLog(c,{_time:new Date().toISOString(),_msg:"MainCreate remote logging test",severity:"info",component:"configuration",service:"maincreate-platform",host:"maincreate"});return reply({ok:true,confirmation:c.protocol==="udp"?"Datagram sent; receipt not confirmed":"Transport accepted; indexing not confirmed"});}
+       catch{return deny(502,"Logging destination transport failed");}
+      }
       // Rotate before exposing connection state or using the credential.
       await refreshGithubAuthorization();
        const hostResponse=await adminHostRoute(req,{state,save,body,reply,deny,rnd,digest,session,seal,unseal,githubIdentityCurrent,limited,verifyPassword});
@@ -1530,6 +1543,7 @@ export async function localRoute(req) {
       const runner=s.runners.find(x=>x.id===b.id && equal(x.tokenHash, digest(token)));
       if(!runner)return deny(401,"Invalid runner token");
       runner.lastSeen=new Date().toISOString();
+      recordLoggingAck(runner,b.remoteLogging,s);
       if(b.webClient&&["online","offline","disabled","error"].includes(b.webClient.status)){
        const address=typeof b.webClient.address==="string"&&/^https:\/\/[a-zA-Z0-9.-]+:[0-9]{1,5}$/.test(b.webClient.address)?b.webClient.address:null;
        runner.webClient={status:b.webClient.status,address,error:typeof b.webClient.error==="string"?b.webClient.error.slice(0,200):null,observedAt:runner.lastSeen};
@@ -1572,7 +1586,7 @@ export async function localRoute(req) {
       }
       save(s);
       if(previousToolkitReadiness!==JSON.stringify(runner.toolkitBuildReadiness||[]))requestToolkitReconciliation();
-      return reply({ok:true});
+      return reply({ok:true,remoteLogging:inheritedLogging(s)});
     }
     if(path==="/api/agent/devices"&&method==="POST"){
       const b=await body(req),s=state(),token=(req.headers.get("authorization")||"").replace(/^Bearer /i,"");
@@ -1597,7 +1611,7 @@ export async function localRoute(req) {
           return reply({...claimJob(runner,caps===undefined?null:[...new Set(caps)]),executionEnabled:true});
         }
         if(process.env.MAIN_ENABLE_FABRIC_EXECUTION==="0")return deny(403,"Runner execution disabled");
-        if(path==="/api/agent/jobs/complete")return reply(reportJob(runner,b));
+        if(path==="/api/agent/jobs/complete"){const result=reportJob(runner,b);emitLog(b.success?"info":"error","fabric","Job completed",{job_id:b.job_id,runner_id:runner.id,capability:result.job.capability,status:result.job.status});return reply(result);}
         if(path==="/api/agent/jobs/progress")return reply(reportJobProgress(runner,b));
         return reply(agentAsset(runner,b));
       }catch(e){return deny(e.status||422,e.message);}

@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import {installConsoleForwarding,emitLog} from "../controller/remote_logging.mjs";
+import {initializeRemoteLogging} from "../controller/routes.mjs";
 import { localRoute, hasLocalAdminSession, initializeFirstRun, refreshProjectMonitoring, resumeSavedAiConnection } from "../controller/routes.mjs";
 import {shutdownOpenAiRuntime,startStandaloneMcp} from "../controller/openai_tunnel_runtime.mjs";
 
@@ -27,6 +29,7 @@ function reject(res, status, message) {
 // A private admin deployment must not expose the unauthenticated dashboard by default.
 const requireLogin = process.env.MAIN_REQUIRE_LOGIN !== "0";
 if (requireLogin) initializeFirstRun();
+initializeRemoteLogging();installConsoleForwarding();
 // Incremental, authenticated project compatibility checks continue without a browser open.
 // Work is bounded and coalesced in project_monitor.mjs.
 const monitorTimer=setInterval(refreshProjectMonitoring,60_000);
@@ -51,6 +54,7 @@ const server = createServer(async (req, res) => {
     if (method === "POST") options.body = Buffer.concat(chunks);
     const request = new Request(new URL(req.url, "http://127.0.0.1:" + port), options);
     const localResponse = await localRoute(request);
+    if(localResponse && method==="POST" && !new URL(request.url).pathname.startsWith("/api/agent/"))emitLog(localResponse.status>=400?"warn":"info","api","API request",{method,status:localResponse.status,route:new URL(request.url).pathname});
     if (localResponse) {
       res.writeHead(localResponse.status, Object.fromEntries(localResponse.headers.entries()));
       return method === "HEAD" ? res.end() : res.end(Buffer.from(await localResponse.arrayBuffer()));

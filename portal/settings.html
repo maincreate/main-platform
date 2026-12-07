@@ -7,6 +7,19 @@
 <main class="main settings-page">
 <p class="eyebrow">WORKSPACE / SETTINGS</p><h1>Settings</h1><p>Connections, preferences, authentication and execution policy. None are required to use the local workspace.</p>
 <p id="notice" class="home-error" role="status" aria-live="polite"></p>
+<section class="settings-panel" aria-labelledby="loggingTitle">
+<h2 id="loggingTitle">Remote logging</h2><p>Platform logs and inherited builder destination. Configuration is read-only on enrolled builders.</p>
+<form id="loggingForm" class="settings-form">
+<label><input type="checkbox" id="loggingEnabled"> Enable remote logging</label>
+<label for="loggingHost">Destination hostname or IP</label><input id="loggingHost" maxlength="253" placeholder="logs.home.example">
+<label for="loggingProtocol">Protocol</label><select id="loggingProtocol"><option value="tls">Syslog TLS</option><option value="tcp">Syslog TCP</option><option value="udp">Syslog UDP</option><option value="https">VictoriaLogs HTTPS JSON lines</option></select>
+<label for="loggingPort">Port</label><input id="loggingPort" type="number" min="1" max="65535" required value="6514">
+<label for="loggingLevel">Minimum severity</label><select id="loggingLevel"><option value="debug">DEBUG</option><option value="info" selected>INFO</option><option value="warn">WARNING</option><option value="error">ERROR</option></select>
+<label><input type="checkbox" id="loggingDistribute" checked> Distribute to all enrolled builders</label>
+<button type="submit" class="action">Save logging configuration</button>
+</form><button id="loggingTest" type="button" class="plain-button">Test saved destination</button> <button id="loggingRefresh" type="button" class="plain-button">Refresh status</button>
+<p id="loggingNotice" role="status" aria-live="polite"></p><div id="loggingBuilders"></div>
+</section>
 <section class="settings-panel" aria-labelledby="storageTitle">
  <h2 id="storageTitle">Backup storage</h2>
  <p>Add an NFS export and assign Linux builders. Device backups are written directly to the share. Each builder validates its own mount.</p>

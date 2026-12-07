@@ -1,6 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 let csrf=null;
+let loggingRevision=0;
 const appearance = maincreateAppearance;
 const appearanceMode = $("appearanceMode");
 const lightTemplate = $("lightTemplate");
@@ -103,6 +104,7 @@ async function load(){
    "Connected to "+d.github.organization+" as @"+(d.github.login||"GitHub user"):
    d.github?.authorizationExpired?"Authorization expired — reconnect required":
    d.github?.identityConnected?"Account linked, no organization selected":"Not connected";
+  await loadRemoteLogging();
   await loadStorage();
   await loadRepositoryPreferences();
   await loadApprovalPreferences();
@@ -424,3 +426,15 @@ $('storageGroupForm').addEventListener('submit',async event=>{
  $('storageNotice').textContent='Builder group created. Select it above when adding storage.';await loadStorage();
  }catch(e){$('storageNotice').textContent=e.message;}finally{button.disabled=false;}
 });
+
+async function loadRemoteLogging(){
+ const data=await api("/api/local/logging"),c=data.config;loggingRevision=c.revision;
+ $("loggingEnabled").checked=c.enabled;$("loggingHost").value=c.host;$("loggingProtocol").value=c.protocol;$("loggingPort").value=c.port;$("loggingLevel").value=c.level;$("loggingDistribute").checked=c.distribute;
+ const list=$("loggingBuilders");list.replaceChildren();
+ const status=document.createElement("p");status.textContent="Platform delivery: "+(data.delivery.last_success_at||"No successful delivery yet")+" · Dropped: "+data.delivery.dropped;list.append(status);
+ for(const b of data.builders){const row=document.createElement("p");row.textContent=b.name+" — "+(b.current?b.ack.status:"Awaiting configuration acknowledgement");list.append(row);}
+}
+$("loggingProtocol").addEventListener("change",()=>{$("loggingPort").value=({tls:6514,tcp:514,udp:514,https:443})[$("loggingProtocol").value];});
+$("loggingForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/local/logging",{revision:loggingRevision,enabled:$("loggingEnabled").checked,host:$("loggingHost").value,protocol:$("loggingProtocol").value,port:Number($("loggingPort").value),level:$("loggingLevel").value,distribute:$("loggingDistribute").checked});await loadRemoteLogging();$("loggingNotice").textContent="Saved. Builders receive the configuration on heartbeat.";}catch(e){$("loggingNotice").textContent=e.message;}});
+$("loggingTest").addEventListener("click",async()=>{try{const r=await api("/api/local/logging/test",{});$("loggingNotice").textContent=r.confirmation;}catch(e){$("loggingNotice").textContent=e.message;}});
+$("loggingRefresh").addEventListener("click",()=>loadRemoteLogging().catch(e=>$("loggingNotice").textContent=e.message));
