@@ -13,7 +13,7 @@ import {internalMcpServiceToken,validOpenAiTunnelId,validOpenAiRuntimeKey,startO
 import {microcontrollerCatalog,compatibilityForDevice} from "./microcontrollers.mjs";
 import {listProjects,syncProjects} from "./projects.mjs";
 import {planBuildFlashRoute,routeSummaries,validateRouteRemoval} from "./build_flash_routing.mjs";
-import {reconcileToolkitLabels} from "./toolkit_build_labels.mjs";
+import {reconcileToolkitLabels,desiredToolkitLabels,toolkitLabelDelta} from "./toolkit_build_labels.mjs";
 import {firmwareWorkflowPreview,provisionRunnerLabel} from "./github_workflow_routing.mjs";
 import {projectSummary,setProjectIgnored,requestRequirementRefresh} from "./project_monitor.mjs";
 import {visibilityDefault,validateRepositoryRequest,createOrganizationRepository} from "./repository_creation.mjs";
@@ -1576,7 +1576,7 @@ export async function localRoute(req) {
         Number.isFinite(Date.parse(p.verifiedAt))&&Date.parse(p.verifiedAt)<=Date.now())){
        runner.toolkitBuildReadiness=b.toolkitBuildReadiness.map(p=>({
         family:p.family,version:p.version,state:p.state,runnerIdentity:p.runnerIdentity,
-        hostVersion:p.hostVersion,verifiedAt:p.verifiedAt}));
+        hostVersion:p.hostVersion,verifiedAt:p.verifiedAt,reason:typeof p.reason==="string"?p.reason.slice(0,500):null}));
       }else if(b.toolkitBuildReadiness!==undefined){
        runner.toolkitBuildReadiness=[];
       }
@@ -1587,6 +1587,24 @@ export async function localRoute(req) {
       save(s);
       if(previousToolkitReadiness!==JSON.stringify(runner.toolkitBuildReadiness||[]))requestToolkitReconciliation();
       return reply({ok:true,remoteLogging:inheritedLogging(s)});
+    }
+    if(path==="/api/agent/toolkits/reconcile"&&method==="POST"){
+      const b=await body(req),s=state(),token=(req.headers.get("authorization")||"").replace(/^Bearer /i,"");
+      const runner=s.runners.find(x=>x.id===b.id&&equal(x.tokenHash,digest(token)));
+      if(!runner)return deny(401,"Invalid runner token");
+      if(b.hostVersion!==runner.hostVersion)return deny(409,"Host version not yet confirmed by heartbeat");
+      const proofs=b.proofs;
+      if(!Array.isArray(proofs)||proofs.length>32||!proofs.every(p=>p&&typeof p.family==="string"&&/^[a-z0-9-]{1,40}$/.test(p.family)&&typeof p.version==="string"&&/^\d+\.\d+\.\d+$/.test(p.version)&&["ready","failed"].includes(p.state)&&p.runnerIdentity==="maincreate-runner"&&p.hostVersion===runner.hostVersion&&typeof p.verifiedAt==="string"&&Number.isFinite(Date.parse(p.verifiedAt))&&Date.parse(p.verifiedAt)<=Date.now()&&Date.now()-Date.parse(p.verifiedAt)<8*3600000))return deny(422,"Invalid toolkit readiness proofs");
+      runner.toolkitBuildReadiness=proofs.map(p=>({family:p.family,version:p.version,state:p.state,runnerIdentity:p.runnerIdentity,hostVersion:p.hostVersion,verifiedAt:p.verifiedAt,reason:typeof p.reason==="string"?p.reason.slice(0,500):null}));
+      save(s);
+      try{
+       requestToolkitReconciliation();
+       await toolkitReconciliation;
+       const current=state().runners.find(x=>x.id===runner.id);
+       const delta=toolkitLabelDelta(current?.labels||[],desiredToolkitLabels(current));
+       const confirmed=!!current?.toolkitLabelsReconciledAt&&Date.now()-Date.parse(current.toolkitLabelsReconciledAt)<60000&&!delta.add.length&&!delta.remove.length;
+       return reply({confirmed,labels:current?.labels||[],proofs:current?.toolkitBuildReadiness||[]});
+      }catch{return deny(502,"GitHub toolkit reconciliation failed");}
     }
     if(path==="/api/agent/devices"&&method==="POST"){
       const b=await body(req),s=state(),token=(req.headers.get("authorization")||"").replace(/^Bearer /i,"");

@@ -102,6 +102,7 @@ function publicRunner(r,ctx){
   host_service:{managed:!!r.managedHost,installed_version:installed,expected_version:expected,
    version_status:hostReleaseStatus(installed,expected),observed_at:r.hostVersionObservedAt||null,upgrade},
   github_runner:{name:r.githubRunnerName||null,labels:Array.isArray(r.labels)?r.labels:[]},
+  toolkit_build_readiness:r.toolkitBuildReadiness||[],toolkit_labels_reconciled_at:r.toolkitLabelsReconciledAt||null,
   packages:Array.isArray(r.packages)?r.packages:[]
  };
 }
