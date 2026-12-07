@@ -521,14 +521,15 @@ export function agentAsset(runner,args){
  if(args.action==="finish")return finishAsset(args);
  throw error(422,"Invalid runner asset action");
 }
-export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,images,sourceSha256,framework="arduino-esp32",frameworkVersion="3.2.0"}){
+export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,images,sourceSha256,framework="arduino-esp32",frameworkVersion="3.2.0",target="esp32s3"}){
  if(! /^[\w.-]+\/[\w.-]+$/.test(repository||"")||
   !/^[a-f0-9]{40}$/.test(revision||"")||
   !Number.isSafeInteger(runId)||runId<1||
   !/^[a-f0-9]{64}$/.test(sourceSha256||""))
   throw error(422,"Verified GitHub Actions firmware provenance required");
  if(!validRunnerId(runnerId))throw error(422,"Existing runner ID required");
- const expected=["esp32s3-firmware.bin","esp32s3-bootloader.bin","esp32s3-partitions.bin"];
+ if(!["esp32s3","esp32p4"].includes(target))throw error(422,"Unsupported firmware target");
+ const expected=["firmware","bootloader","partitions"].map(n=>target+"-"+n+".bin");
  if(Object.keys(images||{}).length!==3)throw error(422,"Exactly three firmware images required");
  for(const name of expected){
   const data=images[name];
@@ -542,7 +543,7 @@ export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,
   if(duplicate.parameters.revision!==revision||duplicate.status==="running")
    throw error(409,"Conflicting or incomplete firmware source import");
   const names=new Set(s.assets.filter(a=>a.jobId===duplicate.id&&a.complete).map(a=>a.name));
-  if(duplicate.status==="completed"&&[...expected,"esp32s3-firmware-manifest.json"].every(n=>names.has(n)))
+  if(duplicate.status==="completed"&&[...expected,target+"-firmware-manifest.json"].every(n=>names.has(n)))
    return {job:publicJob(duplicate),created:false};
   // Expired or failed imports can be reconstructed from verified GitHub artifacts.
   duplicate.parameters.expired_run_id=duplicate.parameters.run_id;
@@ -550,16 +551,16 @@ export function importReviewedFirmwareBuild({repository,revision,runId,runnerId,
  }
  const id=uid(),now=new Date().toISOString();
  const job={id,planId:null,capability:"firmware.esp_idf.import_build",
-  version:"1.0.0",runnerId,parameters:{repository,revision,run_id:runId},
+  version:"1.0.0",runnerId,parameters:{repository,revision,run_id:runId,target},
   steps:[{index:0,capability:"firmware.esp_idf.import_build",status:"pending"}],
   status:"running",createdAt:now,startedAt:now,approvedAt:null,completedAt:null,
   logs:"",assetIds:[],error:null};
  s.jobs.push(job);save(s);
  const manifest={schema:1,job_id:id,framework,framework_version:frameworkVersion,
-  target:"esp32s3",source_sha256:sourceSha256,
+  target,source_sha256:sourceSha256,
   files:expected.map(name=>({name,size:images[name].length,sha256:sha(images[name])}))};
  const payloads=[...expected.map(name=>({name,mime:"application/octet-stream",bytes:images[name]})),
-  {name:"esp32s3-firmware-manifest.json",mime:"application/json",
+  {name:target+"-firmware-manifest.json",mime:"application/json",
    bytes:Buffer.from(JSON.stringify(manifest))}];
  try{
   for(const entry of payloads){
