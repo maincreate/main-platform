@@ -313,7 +313,7 @@ test("controller configuration persists, secrets stay encrypted, runners enroll 
    assert.equal(init.status,200);
    assert.equal(init.data.result.serverInfo.name,"maincreate");
    const list=await json(mcp,"/mcp",{jsonrpc:"2.0",id:2,method:"tools/list"},authorized);
-   assert.deepEqual(list.data.result.tools.map(t=>t.name),["maincreate_discover","maincreate_inspect","maincreate_plan","maincreate_execute","maincreate_jobs","maincreate_github_repository_request","maincreate_deploy_firmware","maincreate_camera_live","maincreate_camera_record","maincreate_assets"]);
+   assert.deepEqual(list.data.result.tools.map(t=>t.name),["maincreate_refresh_toolkit_labels","maincreate_discover","maincreate_inspect","maincreate_plan","maincreate_execute","maincreate_jobs","maincreate_github_repository_request","maincreate_deploy_firmware","maincreate_camera_live","maincreate_camera_record","maincreate_assets"]);
    const deployTool=list.data.result.tools.find(t=>t.name==="maincreate_deploy_firmware");
    assert.equal(deployTool.annotations.destructiveHint,true);
    assert.match("BuilderBench/ESP32-Color-Correction",new RegExp(deployTool.inputSchema.properties.repository.pattern));
