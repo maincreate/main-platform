@@ -4,7 +4,7 @@ import {firmwareWorkflowPreview,provisionRunnerLabel,labelForGithubRunnerId} fro
 const projects=[{fullName:"MainCreate/WaymarkerOS",private:true,archived:false},
  {fullName:"MainCreate/public-project",private:false,archived:false}];
 const builder={id:"pi",name:"pi-builder",os:"linux",arch:"arm64",
- managedHost:{id:"host"},githubRunnerName:"pi-builder"};
+ managedHost:{id:"host"},githubRunnerName:"pi-builder",lastSeen:new Date().toISOString(),hostVersion:"0.8.37",toolkitBuildReadiness:[{family:"esp-idf",version:"5.5.6",state:"ready",runnerIdentity:"maincreate-runner",hostVersion:"0.8.37",verifiedAt:new Date().toISOString()}]};
 const route={organization:"MainCreate",repository:"MainCreate/WaymarkerOS",buildBuilderId:"pi",
  buildTrigger:"github-actions",sdk:{family:"esp-idf",version:"5.5.6"}};
 const ctx=(patch={})=>({organization:"MainCreate",project:projects[0],builder,route:{...route,...patch}});
@@ -20,18 +20,18 @@ test("A private build-only route is NOT ready until a verified unique runner lab
 });
 test("Generated GitHub Actions workflow is pinned, triggers IDE commits and cannot flash",()=>{
  const preview=firmwareWorkflowPreview(ctx({githubRunnerId:1234,
-  githubRunnerName:"pi-builder",githubRunnerLabel:"maincreate-host-1234"}));
+  githubRunnerName:"pi-builder",githubRunnerLabel:"toolkit-esp-idf-5-5-6"}));
  assert.equal(preview.ready,true);
  assert.equal(preview.filePath,".github/workflows/maincreate-firmware.yml");
- assert.match(preview.workflow,/runs-on: \[self-hosted, maincreate-host-1234\]/);
+ assert.match(preview.workflow,/runs-on: \[self-hosted, maincreate-managed, toolkit-esp-idf-5-5-6\]/);
  assert.match(preview.workflow,/push:\n    branches: \[main\]/);
  assert.match(preview.workflow,/workflow_dispatch:/);
- assert.match(preview.workflow,/v5\.5\.6/);
- assert.match(preview.workflow,/idf\.py build/);
+ assert.match(preview.workflow,/esp-idf\/5\.5\.6\/bin\/maincreate-build/);
+ assert.match(preview.workflow,/"\$launcher" build/);
  assert.match(preview.workflow,/upload-artifact@v6/);
  assert.match(preview.workflow,/maincreate-sha256\.txt/);
  assert.match(preview.workflow,/maincreate-build-\$\{\{ github.repository \}\}/);
- assert.match(preview.workflow,/\$\{IDF_PATH:\?Set IDF_PATH/);
+ assert.match(preview.workflow,/"\$launcher" --health-check/);
  assert.ok(preview.workflow.includes(String.raw`find build -type f \( -name '*.bin'`));
  assert.match(preview.workflow,/sha256sum > build\/maincreate-sha256\.txt/);
  assert.ok(!['esptool','flash_idf','idf.py flash','/dev/tty'].some(term=>preview.workflow.includes(term)));
@@ -48,7 +48,7 @@ test("Reject public repo, cross-org routes, unsupported SDK and runner",()=>{
  ])assert.throws(()=>firmwareWorkflowPreview(badCtx));
 });
 test("GitHub label provisioning makes only one scoped POST after runner identity verification",async()=>{
- const urls=[],methods=[],label="maincreate-host-128";
+ const urls=[],methods=[],label="toolkit-esp-idf-5-5-6";
  const fakeFetch=async(url,opts)=>{
   urls.push(url);methods.push(opts.method||"GET");
   if(opts.method==="POST"){
