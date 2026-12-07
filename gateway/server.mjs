@@ -17,6 +17,7 @@ const ok=(id,result)=>({jsonrpc:"2.0",id,result});
 const object=(properties={},required=[])=>({type:"object",properties,required,additionalProperties:false});
 const textField={type:"string"},idField={type:"string",description:"Server-issued identifier"};
 const tools=[
+ {name:"maincreate_refresh_toolkit_labels",title:"Refresh toolkit labels",description:"Force an immediate toolkit health check and GitHub label reconciliation for one online builder or all online builders. Does not install toolkits or bypass validation.",annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({runner_id:idField})},
  {name:"maincreate_discover",title:"Discover Main{Create} resources",description:"Find installed runners, workspace details and versioned capability manifests. Read only.",
   annotations:{readOnlyHint:true},inputSchema:object({resource:{type:"string",enum:["all","capabilities","toolkits","runners","devices","workspace","jobs","assets"]},query:textField})},
  {name:"maincreate_inspect",title:"Inspect one resource",description:"Read the input schema and supported platforms of a capability, an enrolled runner or an existing job. Read only.",
@@ -136,6 +137,7 @@ async function cameraRecord(args){
  return {status:"pending",job_id:jobID,recording_id:args.action==="arm"?jobID:args.recording_id,note:"Poll the job before starting firmware flash or reading assets. Pending does not mean armed."};
 }
 async function call(name,args){
+ if(name==="maincreate_refresh_toolkit_labels")return get("/api/internal/builders/toolkit-refresh",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+serviceToken},body:JSON.stringify(args)});
  if(name==="maincreate_deploy_firmware"){
   return get("/api/internal/deploy/firmware",{method:"POST",
    headers:{"content-type":"application/json",authorization:"Bearer "+serviceToken},
