@@ -7,7 +7,7 @@ import {createHash} from "node:crypto";
 
 const dir=mkdtempSync(join(tmpdir(),"maincreate-fabric-"));
 process.env.MAIN_DATA_DIR=dir;
-const {fabricCall,approveJob,claimJob,reportJob,agentAsset,importReviewedFirmwareBuild}=await import("./fabric.mjs");
+const {fabricCall,approveJob,claimJob,reportJob,reportJobProgress,agentAsset,importReviewedFirmwareBuild}=await import("./fabric.mjs");
 const runner={id:"runner-123",name:"approved-pi",os:"linux",arch:"arm64",lastSeen:new Date().toISOString()};
 const other={id:"runner-456",name:"other-pi",os:"linux",arch:"arm64",lastSeen:new Date().toISOString()};
 const ctx={runners:[runner,other],workspace:{name:"Test",githubOrganization:"Example"}};
@@ -330,4 +330,34 @@ test("authenticated external Arduino source becomes immutable, completed flash e
  assert.equal(importReviewedFirmwareBuild(args).created,false);
  assert.throws(()=>importReviewedFirmwareBuild({...args,runId:44961900476,
   revision:"x".repeat(40)}),/provenance required/);
+});
+
+test("job telemetry is additive, owner-bound, sequenced and terminal-state safe",()=>{
+ const plan=invoke("maincreate_plan",{...snapshot,runner_id:other.id});
+ const id=invoke("maincreate_execute",{plan_id:plan.plan_id}).job.id;
+ const claimed=claimJob(other);
+ assert.equal(claimed.job.id,id);
+ const get=()=>invoke("maincreate_jobs",{action:"get",job_id:id}).job;
+ assert.equal(get().progress.supported,false);
+ assert.equal(get().progress.percent,null);
+ assert.throws(()=>reportJobProgress(runner,{job_id:id,sequence:1}),/No claimed job/);
+ const update=payload=>reportJobProgress(other,{job_id:id,...payload});
+ assert.throws(()=>update({sequence:1,completed:2,total:1}),/Invalid progress range/);
+ assert.equal(update({sequence:1,phase:"download",step_index:0,completed:20,total:100,unit:"bytes",log_delta:"start\n"}).accepted,true);
+ assert.equal(get().progress.percent,20);
+ assert.equal(get().steps[0].status,"running");
+ assert.equal(update({sequence:1,log_delta:"duplicate"}).accepted,false);
+ assert.equal(get().logs,"start\n");
+ const activity=get().progress.last_activity_at;
+ update({sequence:2});
+ assert.equal(get().progress.last_activity_at,activity);
+ assert.equal(get().progress.percent,20);
+ update({sequence:3,phase:"verify"});
+ assert.equal(get().progress.percent,null);
+ assert.equal(invoke("maincreate_jobs",{action:"logs",job_id:id}).progress.phase,"verify");
+ assert.equal(get().progress.cancellation_supported,false);
+ reportJob(other,{job_id:id,success:true,logs:"",steps:[{capability:"host.snapshot",status:"completed"}]});
+ assert.equal(get().status,"completed");
+ assert.equal(get().logs,"start\n");
+ assert.throws(()=>update({sequence:4}),/No claimed job/);
 });

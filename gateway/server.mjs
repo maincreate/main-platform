@@ -26,7 +26,7 @@ const tools=[
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({capability:textField,runner_id:idField,parameters:{type:"object",description:"Capability-specific parameters from maincreate_inspect; no arbitrary shell command."}},["capability","runner_id"])},
  {name:"maincreate_execute",title:"Request approved execution",description:"Submit a previously validated plan as an approval-pending job. Never executes without signed-in portal approval and operator-enabled runner.",
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({plan_id:idField},["plan_id"])},
- {name:"maincreate_jobs",title:"Track or cancel jobs",description:"List, inspect, retrieve bounded logs or cancel an unclaimed job. Cannot cancel an already running process.",
+ {name:"maincreate_jobs",title:"Track or cancel jobs",description:"List, inspect, retrieve bounded incremental logs and execution progress, or cancel an unclaimed job. Unknown telemetry is null. Cannot cancel an already running process.",
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","get","logs","cancel"]},job_id:idField})},
  {name:"maincreate_github_repository_request",title:"Create a GitHub organization repository",
   description:"Create a repository immediately in the authenticated Main{Create} GitHub organization. Uses its private/public default unless overridden. No separate Main{Create} administrator approval; the caller must be authorized. Repository deletion is not supported.",

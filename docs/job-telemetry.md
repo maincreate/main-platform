@@ -1,0 +1,7 @@
+# Fabric job telemetry v1
+
+POST /api/agent/jobs/progress uses the existing enrolled runner bearer token and JSON id (runner ID), job_id, sequence (positive integer increasing per job). Optional phase, step_index, completed, total, unit, rate (units/sec), eta_seconds, log_delta (4096 characters max), activity (true only for observed work). Omitted fields persist within a phase; phase/step changes reset omitted counters. Null means unknown. A sequence replay is acknowledged without appending logs. The host should emit at most one update per second, coalesce logs, send a heartbeat every 15 seconds, and retry with the same sequence on uncertain delivery. Heartbeats alone do not imply progress. Controller flags heartbeat stale after 60 seconds; never auto-fails or cancels a job based on telemetry.
+
+Existing job get/list/logs/inspect responses expose progress. Logs retain last 24000 characters. Final completion remains authoritative. Running cancellation is not implemented. Older hosts continue unchanged and show supported:false; no fabricated percentages. No UI or builder changes in this release. Do not send credentials, environment dumps or other secrets in logs. The controller only accepts reports for a running job owned by the authenticated runner. Telemetry is observational, never a flash authorization or drain release.
+
+Example: {"id":"runner-id","job_id":"job-id","sequence":1,"phase":"download","step_index":0,"completed":20,"total":100,"unit":"bytes","rate":5,"eta_seconds":16,"log_delta":"Downloading SDK\n"}.

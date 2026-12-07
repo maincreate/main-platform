@@ -61,11 +61,24 @@ function validParams(schema,input){
 }
 function manifest(id){return CAPS.find(c=>c.id===id);}
 function runnerBy(ctx,id){return (ctx.runners||[]).find(r=>r.id===id);}
+// Telemetry is additive and never determines terminal job state or upgrade eligibility.
+function publicProgress(j,now=Date.now()){
+ const p=j.telemetry;
+ return {supported:!!p,phase:p?.phase??null,step_index:p?.step_index??null,
+  completed:p?.completed??null,total:p?.total??null,unit:p?.unit??null,
+  percent:p?.total>0&&p.completed!==null?Math.round(p.completed/p.total*10000)/100:null,
+  rate:p?.rate??null,eta_seconds:p?.eta_seconds??null,
+  last_heartbeat_at:p?.heartbeatAt??null,last_activity_at:p?.activityAt??null,
+  heartbeat_stale:j.status==="running"&&p?now-Date.parse(p.heartbeatAt)>60000:null,
+  sequence:p?.sequence??null,
+  elapsed_seconds:j.startedAt?Math.max(0,Math.floor((Date.parse(j.completedAt||new Date(now).toISOString())-Date.parse(j.startedAt))/1000)):null,
+  cancellation_supported:["queued","awaiting_approval"].includes(j.status)};
+}
 function publicJob(j){return {id:j.id,plan_id:j.planId,capability:j.capability,runner_id:j.runnerId,
  status:j.status,created_at:j.createdAt,approved_at:j.approvedAt||null,started_at:j.startedAt||null,
  source:j.parameters?.repository?{repository:j.parameters.repository,revision:j.parameters.revision||null}:null,
  completed_at:j.completedAt||null,steps:j.steps,logs:j.logs||"",asset_ids:j.assetIds||[],
- error:j.error||null,target_mac:j.capability==="firmware.esp_idf.flash"?j.parameters?.expected_mac:null};}
+ progress:publicProgress(j),error:j.error||null,target_mac:j.capability==="firmware.esp_idf.flash"?j.parameters?.expected_mac:null};}
 function publicAsset(a){return {id:a.id,name:a.name,mime:a.mime,size:a.size,received:a.received,
  complete:a.complete,sha256:a.complete?a.sha256:null,job_id:a.jobId||null};}
 const recent=r=>r?.lastSeen&&Date.now()-Date.parse(r.lastSeen)<120000&&Date.now()-Date.parse(r.lastSeen)>-120000;
@@ -182,7 +195,7 @@ function jobs(args) {
  const j=s.jobs.find(x=>x.id===args.job_id);
  if(!j)throw error(404,"Job not found");
  if(action==="get"||action==="logs")return action==="get"?{job:publicJob(j)}:
-  {id:j.id,status:j.status,logs:j.logs||"",steps:j.steps};
+  {id:j.id,status:j.status,logs:j.logs||"",steps:j.steps,progress:publicProgress(j)};
  if(action==="cancel"){
   if(!["awaiting_approval","queued"].includes(j.status))throw error(409,"Only unclaimed jobs may be cancelled");
   j.status="cancelled";j.completedAt=new Date().toISOString();save(s);
@@ -421,6 +434,37 @@ export function claimJob(runner,supported=null){
  return {job:{id:j.id,capability:j.capability,parameters:j.parameters,steps:j.steps,
   version:j.version}};
 }
+// A monotonically sequenced snapshot plus optional bounded log delta. Retries
+// are idempotent; the controller supplies timestamps, not the caller.
+export function reportJobProgress(runner,args){
+ const s=store(),j=s.jobs.find(x=>x.id===args.job_id);
+ if(!j||j.runnerId!==runner.id||j.status!=="running")throw error(409,"No claimed job for runner");
+ const allowed=new Set(["id","job_id","sequence","phase","step_index","completed","total","unit","rate","eta_seconds","log_delta","activity"]);
+ if(Object.keys(args).some(k=>!allowed.has(k)))throw error(422,"Unknown telemetry field");
+ if(!Number.isSafeInteger(args.sequence)||args.sequence<1)throw error(422,"Invalid telemetry sequence");
+ const previous=j.telemetry;
+ if(previous&&args.sequence<=previous.sequence)return {accepted:false,job:publicJob(j)};
+ if(args.phase!==undefined&&args.phase!==null&&(!bounded(args.phase,128)||/[\x00-\x1f\x7f]/.test(args.phase)))throw error(422,"Invalid phase");
+ if(args.step_index!==undefined&&(!Number.isInteger(args.step_index)||args.step_index<0||args.step_index>=j.steps.length))throw error(422,"Invalid step index");
+ if(previous?.step_index!=null&&args.step_index!==undefined&&args.step_index<previous.step_index)throw error(422,"Step cannot move backward");
+ for(const k of ["completed","total","rate","eta_seconds"]){
+  const v=args[k];if(v!==undefined&&v!==null&&(!Number.isFinite(v)||v<0||v>Number.MAX_SAFE_INTEGER))throw error(422,"Invalid "+k);
+ }
+ if(args.unit!==undefined&&args.unit!==null&&(!bounded(args.unit,32)||!/^[a-zA-Z0-9_ /.-]+$/.test(args.unit)))throw error(422,"Invalid unit");
+ if(args.log_delta!==undefined&&(typeof args.log_delta!=="string"||args.log_delta.length>4096))throw error(422,"Invalid log delta");
+ if(args.activity!==undefined&&typeof args.activity!=="boolean")throw error(422,"Invalid activity flag");
+ const now=new Date().toISOString(),phase=args.phase!==undefined?args.phase:previous?.phase??null;
+ const step_index=args.step_index??previous?.step_index??null;
+ const changed=phase!==(previous?.phase??null)||step_index!==(previous?.step_index??null);
+ const next={phase,step_index};
+ for(const k of ["completed","total","unit","rate","eta_seconds"])next[k]=args[k]!==undefined?args[k]:changed?null:previous?.[k]??null;
+ if(next.total!==null&&(next.total<=0||(next.completed!==null&&next.completed>next.total)))throw error(422,"Invalid progress range");
+ const activity=changed||!!args.log_delta||args.activity===true||next.completed!==(previous?.completed??null);
+ j.telemetry={...next,sequence:args.sequence,heartbeatAt:now,activityAt:activity?now:previous?.activityAt??null};
+ if(args.log_delta)j.logs=((j.logs||"")+args.log_delta).slice(-24000);
+ if(step_index!==null)j.steps=j.steps.map((step,i)=>({...step,status:i<step_index?"completed":i===step_index?"running":"pending"}));
+ save(s);return {accepted:true,job:publicJob(j)};
+}
 export function reportJob(runner,args){
  const s=store(),j=s.jobs.find(x=>x.id===args.job_id);
  if(!j||j.runnerId!==runner.id||j.status!=="running")throw error(409,"No claimed job for runner");
@@ -433,7 +477,8 @@ export function reportJob(runner,args){
  if((args.success&&!steps.every(step=>step.status==="completed"))||
    (!args.success&&!steps.some(step=>step.status==="failed")))
   throw error(422,"Reported status and step outcomes disagree");
- j.logs=args.logs;j.steps=steps.map((st,i)=>({index:i,capability:st.capability,status:st.status}));
+ // Preserve live output when a terminal report contains no final log summary.
+ j.logs=args.logs||j.logs||"";j.steps=steps.map((st,i)=>({index:i,capability:st.capability,status:st.status}));
  j.status=args.success?"completed":"failed";
  j.completedAt=new Date().toISOString();
  j.error=args.success?null:"Runner reported execution failure";

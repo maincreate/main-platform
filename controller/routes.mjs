@@ -4,7 +4,7 @@ import {readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, chmodSyn
 import {join} from "node:path";
 import {HOST_RELEASE,supportsRemoteHostUpgrade,hostDistributionRoute,adminHostRoute,agentHostRoute,removalActivity,queueManagedHostUpgrade,pendingHostUpgrade} from "./host_routes.mjs";
 import {storageRoute} from "./storage.mjs";
-import {fabricCall,approveJob,claimJob,reportJob,agentAsset,fabricStats,runnerHasExecutableFabricWork,importReviewedFirmwareBuild,observedFlashIdentity,findDeploymentEvidence,activeDeviceFlash} from "./fabric.mjs";
+import {fabricCall,approveJob,claimJob,reportJob,reportJobProgress,agentAsset,fabricStats,runnerHasExecutableFabricWork,importReviewedFirmwareBuild,observedFlashIdentity,findDeploymentEvidence,activeDeviceFlash} from "./fabric.mjs";
 import {decodeFirmwareZip,validateExpressionArtifacts} from "./github_firmware_import.mjs";
 import {fetchVerifiedExpressionFirmware} from "./firmware_deployment_source.mjs";
 import {reportDevices,listDevices,renameDevice,deviceOverview} from "./devices.mjs";
@@ -1581,7 +1581,7 @@ export async function localRoute(req) {
       try{return reply(reportDevices(runner,b.devices));}
       catch(e){return deny(e.status||422,e.message);}
     }
-    if(["/api/agent/jobs/claim","/api/agent/jobs/complete","/api/agent/assets"].includes(path)&&method==="POST"){
+    if(["/api/agent/jobs/claim","/api/agent/jobs/complete","/api/agent/jobs/progress","/api/agent/assets"].includes(path)&&method==="POST"){
       const b=await body(req),s=state(),token=(req.headers.get("authorization")||"").replace(/^Bearer /i,"");
       const runner=s.runners.find(x=>x.id===b.id&&equal(x.tokenHash,digest(token)));
       if(!runner)return deny(401,"Invalid runner token");
@@ -1598,6 +1598,7 @@ export async function localRoute(req) {
         }
         if(process.env.MAIN_ENABLE_FABRIC_EXECUTION==="0")return deny(403,"Runner execution disabled");
         if(path==="/api/agent/jobs/complete")return reply(reportJob(runner,b));
+        if(path==="/api/agent/jobs/progress")return reply(reportJobProgress(runner,b));
         return reply(agentAsset(runner,b));
       }catch(e){return deny(e.status||422,e.message);}
     }
