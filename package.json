@@ -1,6 +1,6 @@
 {
   "name": "maincreate-platform",
-  "version": "0.8.123",
+  "version": "0.8.124",
   "private": true,
   "description": "Main{Create} capability registry, approved runner jobs and bounded artifacts",
   "type": "module",
