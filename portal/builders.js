@@ -105,6 +105,13 @@ document.addEventListener("pointerdown",event=>{
 document.addEventListener("keydown",event=>{
  if(event.key==="Escape")closeBuilderMenus();
 });
+async function refreshToolkitLabels(host){
+ try{
+  const result=await api("/api/local/builders/toolkit-refresh",host?{runnerId:host.id}:{});
+  await load();
+  status("Toolkit refresh queued for "+result.queued.length+" builder(s); "+result.skipped.length+" skipped. See provisioning history for results.");
+ }catch(e){status(e.message);}
+}
 function menuAction(text,callback,disabled=false){
  const b=el("button",text,"maincreate-builder-menu-action");
  b.type="button";b.disabled=disabled;b.setAttribute("role","menuitem");
@@ -542,6 +549,7 @@ function renderBuilders(){
    panel.append(menuAction("Force remove",()=>openRemoveDialog(host,"remote"),false));
   }else if(stage==="healthy"){
    panel.append(menuAction("Validate runner",()=>validateBuilder(host)));
+   panel.append(menuAction("Refresh Toolkit Labels",()=>refreshToolkitLabels(host)));
    if(host.os==="linux"&&["arm64","x64"].includes(host.arch))panel.append(menuAction("Upgrade Host Service",()=>openUpgradeDialog(host)));
    panel.append(menuAction("Remove runner",()=>openRemoveDialog(host,"managed")));
   }else if(stage==="unreachable"){
@@ -922,6 +930,7 @@ dialog.addEventListener("click",event=>{
 $("addBuilder").addEventListener("click",openDialog);
 $("closeBuilder").addEventListener("click",closeDialog);
 $("cancelBuilder").addEventListener("click",closeDialog);
+$("refreshToolkitLabels").addEventListener("click",()=>refreshToolkitLabels());
 $("refresh").addEventListener("click",()=>load().catch(e=>status(e.message)));
 $("builderSearch").addEventListener("input",renderBuilders);
 $("builderStatus").addEventListener("change",renderBuilders);
