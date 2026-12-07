@@ -1,5 +1,14 @@
 import {releases,classifyBuilder} from "./marketplace_planning.mjs";
 
+export const TOOLKIT_HEALTH_INTERVAL_MS=8*60*60*1000;
+export const TOOLKIT_HEARTBEAT_MAX_AGE_MS=120000;
+
+// Lifecycle events invalidate readiness immediately; periodic checks renew it.
+export function toolkitHealthCheckDue(lastVerifiedAt,now=Date.now()){
+ const verified=Date.parse(lastVerifiedAt);
+ return !Number.isFinite(verified)||verified>now||now-verified>=TOOLKIT_HEALTH_INTERVAL_MS;
+}
+
 export function toolkitBuildLabel(family,version){
  const release=releases().find(r=>r.family===family&&r.version===version);
  if(!release||!release.operations?.build?.capabilityId||!release.compatibility?.build?.some(v=>v.status==="supported"))
@@ -10,15 +19,15 @@ export function toolkitBuildLabel(family,version){
 }
 
 // Host package inventory is installation evidence, NOT runner build evidence.
-// Only a fresh successful reference build under the runner identity qualifies.
+// Initial reference build and subsequent runtime health checks must execute
+// under the runner identity. Lifecycle changes must invalidate prior proof.
 export function desiredToolkitLabels(host,now=Date.now()){
  if(!host?.managedHost||host.decommission||host.upgrade?.phase==="installing"||!host.githubRunnerName||
-  !Number.isFinite(Date.parse(host.lastSeen))||now-Date.parse(host.lastSeen)>120000)return [];
+  !Number.isFinite(Date.parse(host.lastSeen))||now-Date.parse(host.lastSeen)>TOOLKIT_HEARTBEAT_MAX_AGE_MS||Date.parse(host.lastSeen)>now)return [];
  const result=new Set();
  for(const proof of host.toolkitBuildReadiness||[]){
   if(proof?.state!=="ready"||proof.runnerIdentity!=="maincreate-runner"||
-   proof.hostVersion!==host.hostVersion||!Number.isFinite(Date.parse(proof.verifiedAt))||
-   now-Date.parse(proof.verifiedAt)>600000||Date.parse(proof.verifiedAt)>now)continue;
+   proof.hostVersion!==host.hostVersion||toolkitHealthCheckDue(proof.verifiedAt,now))continue;
   const release=releases().find(r=>r.family===proof.family&&r.version===proof.version);
   if(!release||!classifyBuilder(host,release,"build").compatible)continue;
   try{result.add(toolkitBuildLabel(proof.family,proof.version));}catch{}
