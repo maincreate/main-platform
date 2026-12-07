@@ -212,7 +212,7 @@ test("controller configuration persists, secrets stay encrypted, runners enroll 
      builder_ids:[enrolled.data.id]},{cookie,"x-maincreate-csrf":csrf})).status,422);
    const fabricHeaders={cookie,"x-maincreate-csrf":csrf};
    const fabricCall=async(tool,args={})=>json(base,"/api/local/fabric",{tool,arguments:args},fabricHeaders);
-   const discovered=await fabricCall("maincreate_discover",{resource:"capabilities"});
+   const discovered=await fabricCall("maincreate_refresh_toolkit_labels","maincreate_discover",{resource:"capabilities"});
    assert.equal(discovered.status,200);
    assert(discovered.data.capabilities.some(x=>x.id==="host.snapshot"));
    assert(discovered.data.capabilities.some(x=>x.id==="firmware.esp_idf.flash"&&x.state==="available"));
