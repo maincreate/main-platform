@@ -1017,7 +1017,7 @@
     "kind": "action",
     "risk": "read",
     "state": "available",
-    "description": "Enable a persistent per-device serial enrollment. Retain up to 60 minutes or 256 KiB, whichever is reached first; reconnect only to the same original USB attachment. Opening serial may reset a device. No arbitrary commands.",
+    "description": "Enable persistent per-device serial enrollment with a 60-minute age ceiling and configurable 64–1024 KiB buffer (default 1024). Reconnect only to the original USB identity. Opening serial can reset hardware.",
     "platforms": [
       "linux"
     ],
@@ -1038,6 +1038,16 @@
             "460800",
             "921600"
           ]
+        },
+        "buffer_kib": {
+          "type": "string",
+          "enum": [
+            "64",
+            "256",
+            "512",
+            "1024"
+          ],
+          "description": "Per-device buffer ceiling in KiB; defaults to 1024. Age retention is 60 minutes."
         }
       },
       "required": [
