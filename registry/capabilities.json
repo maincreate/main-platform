@@ -847,7 +847,7 @@
     "kind": "action",
     "risk": "read",
     "state": "available",
-    "description": "Start an explicitly requested receive-only USB serial capture for 10–1800 seconds, retaining a timestamped rolling 256 KiB on the builder; reconnect only to the original USB identity. No firmware write or intentional reset.",
+    "description": "Start an explicitly requested timed receive-only USB serial capture for 10–1800 seconds, retaining up to 60 minutes or 256 KiB. Reconnect only to original USB identity.",
     "platforms": [
       "linux"
     ],
@@ -922,7 +922,7 @@
     "kind": "action",
     "risk": "read",
     "state": "available",
-    "description": "Stop an explicitly started serial capture and retain its bounded buffer until replaced or host restart.",
+    "description": "Stop capture, remove durable rolling enrollment if enabled, retain bounded history until age expiry, replacement or Host restart.",
     "platforms": [
       "linux"
     ],
@@ -1008,6 +1008,69 @@
     "steps": [
       {
         "capability": "device.input.touch"
+      }
+    ]
+  },
+  {
+    "id": "device.serial.capture.rolling.start",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "read",
+    "state": "available",
+    "description": "Enable a persistent per-device serial enrollment. Retain up to 60 minutes or 256 KiB, whichever is reached first; reconnect only to the same original USB attachment. Opening serial may reset a device. No arbitrary commands.",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "string",
+          "pattern": "^/dev/(ttyUSB[0-9]+|ttyACM[0-9]+)$"
+        },
+        "baud": {
+          "type": "string",
+          "enum": [
+            "9600",
+            "57600",
+            "115200",
+            "230400",
+            "460800",
+            "921600"
+          ]
+        }
+      },
+      "required": [
+        "port",
+        "baud"
+      ],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "device.serial.capture.rolling.start"
+      }
+    ]
+  },
+  {
+    "id": "device.serial.capture.list",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "read",
+    "state": "available",
+    "description": "List this builder's enabled and retained serial sessions, connection state and capture IDs.",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "device.serial.capture.list"
       }
     ]
   }
