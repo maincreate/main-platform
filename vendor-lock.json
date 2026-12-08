@@ -1,7 +1,7 @@
 {
   "builders": {
     "repository": "https://github.com/maincreate/main-builders",
-    "revision": "93280ee997a34502ed417d4037be58d4edda7117",
+    "revision": "8ddcc3af403dcb411330d072664d6551a8a1c378",
     "paths": [
       "host",
       "runner",
@@ -11,7 +11,7 @@
   },
   "marketplace": {
     "repository": "https://github.com/maincreate/main-toolbox",
-    "revision": "d55e56cad116a8b6cef8104f9216c9bc991c2782",
+    "revision": "c4dd1644ecd9df70cf0475ca6527537efc488398",
     "paths": [
       "registry/toolkits.json",
       "registry/microcontrollers.json",

@@ -462,9 +462,11 @@
             "name": "Synthetic touch",
             "policy": "preferred",
             "validation": "pilot",
-            "capabilityIds": [],
+            "capabilityIds": [
+              "device.input.touch"
+            ],
             "required": true,
-            "note": "Opt-in LVGL pointer adapter; firmware compilation and physical interaction verification required.",
+            "note": "Pilot: nonce handshake, bounded pointer gesture and release receipt. SDK builds and physical verification pending.",
             "group": "interaction",
             "implementation": {
               "id": "maincreate.input.lvgl",
@@ -971,9 +973,11 @@
             "name": "Synthetic touch",
             "policy": "preferred",
             "validation": "pilot",
-            "capabilityIds": [],
+            "capabilityIds": [
+              "device.input.touch"
+            ],
             "required": true,
-            "note": "Opt-in LVGL pointer adapter; firmware compilation and physical interaction verification required.",
+            "note": "Pilot: nonce handshake, bounded pointer gesture and release receipt. SDK builds and physical verification pending.",
             "group": "interaction",
             "implementation": {
               "id": "maincreate.input.lvgl",
