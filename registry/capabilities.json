@@ -950,8 +950,8 @@
     "version": "1.0.0",
     "kind": "action",
     "risk": "device-write",
-    "state": "unavailable",
-    "description": "Pilot synthetic pointer gesture over a dedicated development serial protocol. Requires a matching firmware handshake and a release acknowledgment. Not enabled until SDK and physical validation.",
+    "state": "available",
+    "description": "Development-only synthetic pointer pilot, with explicit approval, matching firmware handshake and release acknowledgement. Physical validation pending.",
     "platforms": [
       "linux"
     ],

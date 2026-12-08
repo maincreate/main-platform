@@ -1581,7 +1581,7 @@ export async function localRoute(req) {
       }else if(b.toolkitBuildReadiness!==undefined){
        runner.toolkitBuildReadiness=[];
       }
-      if(runner.hostVersion&&process.env.MAIN_AUTO_HOST_UPGRADE!=="0"){
+      if(runner.hostVersion&&process.env.MAIN_AUTO_HOST_UPGRADE==="1"&&process.env.MAIN_AUTO_HOST_UPGRADE_RUNNER_ID===runner.id){
        try{queueManagedHostUpgrade(s,runner,rnd,{fabricBusy:runnerHasExecutableFabricWork(runner)})}
        catch(e){console.warn("Managed host upgrade not queued:",e.message)}
       }
