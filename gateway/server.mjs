@@ -1,5 +1,6 @@
 import {createServer} from "node:http";
 import {createHash,timingSafeEqual} from "node:crypto";
+import {mcpResult,validateMcpView} from "./mcp-view.mjs";
 
 const host=process.env.HOST||"0.0.0.0",port=Number(process.env.PORT||"3001");
 const controller=process.env.MAIN_CONTROLLER_URL||"http://portal:3000";
@@ -16,18 +17,20 @@ const error=(id,code,message)=>({jsonrpc:"2.0",id,error:{code,message}});
 const ok=(id,result)=>({jsonrpc:"2.0",id,result});
 const object=(properties={},required=[])=>({type:"object",properties,required,additionalProperties:false});
 const textField={type:"string"},idField={type:"string",description:"Server-issued identifier"};
+const detailField={type:"string",enum:["compact","full"],description:"Compact by default; full returns legacy details and JSON text."};
+const listFields={detail:detailField,limit:{type:"integer",minimum:1,maximum:50},offset:{type:"integer",minimum:0,maximum:100000,description:"Next offset from pagination for the selected resource."}};
 const tools=[
  {name:"maincreate_refresh_toolkit_labels",title:"Refresh toolkit labels",description:"Force an immediate toolkit health check and GitHub label reconciliation for one online builder or all online builders. Does not install toolkits or bypass validation.",annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({runner_id:idField})},
- {name:"maincreate_discover",title:"Discover Main{Create} resources",description:"Find installed runners, workspace details and versioned capability manifests. Read only.",
-  annotations:{readOnlyHint:true},inputSchema:object({resource:{type:"string",enum:["all","capabilities","toolkits","runners","devices","workspace","jobs","assets"]},query:textField})},
+ {name:"maincreate_discover",title:"Discover Main{Create} resources",description:"Discover compact paginated resources. Prefer specific resource and query; inspect IDs for full schemas. Read only.",
+  annotations:{readOnlyHint:true},inputSchema:object({resource:{type:"string",enum:["all","capabilities","toolkits","runners","devices","workspace","jobs","assets"]},query:textField,...listFields})},
  {name:"maincreate_inspect",title:"Inspect one resource",description:"Read the input schema and supported platforms of a capability, an enrolled runner or an existing job. Read only.",
-  annotations:{readOnlyHint:true},inputSchema:object({resource:{type:"string",enum:["capability","toolkit","runner","device","job"]},id:idField},["id"])},
+  annotations:{readOnlyHint:true},inputSchema:object({resource:{type:"string",enum:["capability","toolkit","runner","device","job"]},id:idField,detail:detailField},["id"])},
  {name:"maincreate_plan",title:"Plan a validated capability",description:"Validate parameters for a pinned capability or composed workflow against a specific runner. Produces an immutable expiring plan; no execution.",
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({capability:textField,runner_id:idField,parameters:{type:"object",description:"Capability-specific parameters from maincreate_inspect; no arbitrary shell command."}},["capability","runner_id"])},
  {name:"maincreate_execute",title:"Request approved execution",description:"Submit a previously validated plan as an approval-pending job. Never executes without signed-in portal approval and operator-enabled runner.",
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({plan_id:idField},["plan_id"])},
- {name:"maincreate_jobs",title:"Track or cancel jobs",description:"List, inspect, retrieve bounded incremental logs and execution progress, or cancel an unclaimed job. Unknown telemetry is null. Cannot cancel an already running process.",
-  annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","get","logs","cancel"]},job_id:idField})},
+ {name:"maincreate_jobs",title:"Track or cancel jobs",description:"List compact paginated jobs, get status/progress, or read bounded logs (tail by default; log_offset for paging). Full detail is available. Cancel only unclaimed jobs.",
+  annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","get","logs","cancel"]},job_id:idField,...listFields,log_offset:{type:"integer",minimum:0,maximum:100000000},log_limit:{type:"integer",minimum:1,maximum:8000}})},
  {name:"maincreate_github_repository_request",title:"Create a GitHub organization repository",
   description:"Create a repository immediately in the authenticated Main{Create} GitHub organization. Uses its private/public default unless overridden. No separate Main{Create} administrator approval; the caller must be authorized. Repository deletion is not supported.",
   annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false},
@@ -48,7 +51,7 @@ const tools=[
  {name:"maincreate_assets",title:"Transfer bounded assets",description:"List, upload in ordered base64 chunks, finish with optional sha256 verification or read artifacts in chunks. Files are isolated in Main{Create} storage; no filesystem paths.",
   annotations:{readOnlyHint:false,destructiveHint:false},inputSchema:object({action:{type:"string",enum:["list","begin","chunk","finish","get","view_image"]},job_id:idField,
    asset_id:idField,name:textField,size:{type:"integer"},mime:textField,offset:{type:"integer"},
-   length:{type:"integer"},content_base64:textField,sha256:textField})}
+   length:{type:"integer"},content_base64:textField,sha256:textField,detail:detailField,limit:listFields.limit})}
 ];
 async function get(path,opts={}){
  const u=new URL(path,controller);
@@ -174,6 +177,7 @@ async function processMessage(message){
     return error(id,-32602,"Unknown tool");
    try{
     const args=message.params?.arguments||{};
+    validateMcpView(name,args);
     if(name==="maincreate_camera_record"){
      const result=await cameraRecord(args);const {image,...metadata}=result;
      return ok(id,{content:[{type:"text",text:JSON.stringify(metadata)},...(image?[{type:"image",mimeType:"image/jpeg",data:image}]:[])],structuredContent:metadata,isError:false});
@@ -188,7 +192,7 @@ async function processMessage(message){
      return ok(id,{content:[{type:"text",text:JSON.stringify(result.asset)},{type:"image",mimeType:"image/jpeg",data:result.image}],structuredContent:{asset:result.asset},isError:false});
     }
     const result=await call(name,args);
-    return ok(id,{content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result,isError:false});
+    return ok(id,mcpResult(name,args,result));
    }catch(e){
     return ok(id,{content:[{type:"text",text:"Request rejected: "+e.message}],isError:true});
    }
