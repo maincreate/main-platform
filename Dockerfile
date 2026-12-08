@@ -22,7 +22,8 @@ COPY --chown=node:node controller/builder_decommission.test.mjs controller/marke
 COPY --chown=node:node registry/capabilities.json registry/toolkits.json registry/capability-groups.json registry/microcontrollers.json registry/ux-flows.json ./registry/
 RUN node --test ./controller/builder_decommission.test.mjs ./controller/marketplace_planning.test.mjs ./controller/marketplace_state.test.mjs ./controller/storage.test.mjs ./controller/backup_policy.test.mjs ./controller/repository_creation.test.mjs ./controller/repository_mcp_route.test.mjs
 COPY --chown=node:node portal/maincreate-icon.png ./portal/
-COPY --chown=node:node gateway/server.mjs gateway/mcp-view.mjs ./gateway/
+COPY --chown=node:node gateway/server.mjs ./gateway/
+COPY --chown=node:node gateway/mcp-view.mjs ./gateway/
 COPY --chown=node:node runner/agent.mjs runner/sdk_install.mjs runner/scan_devices.py ./runner/
 # Fail image builds immediately if the portal has any missing static ESM dependencies.
 RUN node -e "import('./controller/routes.mjs').then(() => console.log('Portal runtime modules resolved'))"
