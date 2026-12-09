@@ -11,7 +11,7 @@ const MAX_ASSET=8*1024*1024,MAX_CHUNK=48*1024,MAX_STORED=80*1024*1024;
 const readManifest=name=>JSON.parse(readFileSync(new URL("../registry/"+name,import.meta.url),"utf8"));
 const CAPS=readManifest("capabilities.json");
 const TOOLKITS=readManifest("toolkits.json");
-const RUNNER_ADAPTERS=new Set(["device.input.touch","device.serial.capture.start","device.serial.capture.rolling.start","device.serial.capture.list","device.serial.capture.read","device.serial.capture.stop","host.snapshot","host.power.get","host.power.set","firmware.esp_idf.build","sdk.arduino_cli.install","sdk.esp_idf.install","firmware.esp_idf.smoke_build","firmware.esp_idf.probe","firmware.esp_idf.backup","firmware.esp_idf.security_preflight","firmware.esp_idf.flash","camera.discover","camera.snapshot","camera.observe","camera.live_sample","camera.record.arm","camera.record.read","camera.record.stop","camera.settings.get","camera.settings.set","sdk.camera.install"]);
+const RUNNER_ADAPTERS=new Set(["device.input.touch","device.serial.capture.start","device.serial.capture.rolling.start","device.serial.capture.list","device.serial.capture.read","device.serial.capture.stop","host.snapshot","host.reboot","host.power.get","host.power.set","firmware.esp_idf.build","sdk.arduino_cli.install","sdk.esp_idf.install","firmware.esp_idf.smoke_build","firmware.esp_idf.probe","firmware.esp_idf.backup","firmware.esp_idf.security_preflight","firmware.esp_idf.flash","camera.discover","camera.snapshot","camera.observe","camera.live_sample","camera.record.arm","camera.record.read","camera.record.stop","camera.settings.get","camera.settings.set","sdk.camera.install"]);
 function validateRegistry(){
  const ids=new Set();
  for(const c of CAPS){
@@ -78,9 +78,11 @@ function publicJob(j){return {id:j.id,plan_id:j.planId,capability:j.capability,r
  status:j.status,created_at:j.createdAt,approved_at:j.approvedAt||null,started_at:j.startedAt||null,
  source:j.parameters?.repository?{repository:j.parameters.repository,revision:j.parameters.revision||null}:null,
  completed_at:j.completedAt||null,steps:j.steps,logs:j.logs||"",asset_ids:j.assetIds||[],
- progress:publicProgress(j),error:j.error||null,target_mac:j.capability==="firmware.esp_idf.flash"?j.parameters?.expected_mac:null};}
+ progress:publicProgress(j),error:j.error||null,...(j.rebootProof?{reboot_proof:j.rebootProof}:{}),target_mac:j.capability==="firmware.esp_idf.flash"?j.parameters?.expected_mac:null};}
 function publicAsset(a){return {id:a.id,name:a.name,mime:a.mime,size:a.size,received:a.received,
  complete:a.complete,sha256:a.complete?a.sha256:null,job_id:a.jobId||null};}
+const rebootBootId=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
+const validRebootProof=p=>p&&rebootBootId(p.before)&&rebootBootId(p.after)&&p.before!==p.after;
 const recent=r=>r?.lastSeen&&Date.now()-Date.parse(r.lastSeen)<120000&&Date.now()-Date.parse(r.lastSeen)>-120000;
 const fabricReady=r=>!!recent(r)&&!!r.fabricObservedAt&&Date.now()-Date.parse(r.fabricObservedAt)<120000&&Array.isArray(r.fabricCapabilities)&&r.fabricCapabilities.length>0;
 
@@ -114,6 +116,7 @@ function createPlan(args,ctx) {
  const runner=runnerBy(ctx,args.runner_id);
  if(!runner)throw error(404,"Runner not enrolled");
  if(!cap.platforms.includes(runner.os))throw error(422,"Runner operating system not supported");
+ if(id==="host.reboot"&&(!runner.managedHost||!fabricReady(runner)||!runner.fabricCapabilities.includes(id)||runner.decommission))throw error(409,"Reboot requires a ready, managed Linux host advertising host.reboot");
  const params=validParams(cap.parameters,clean(args.parameters));
  const s=store();s.plans=s.plans.filter(p=>Date.now()-Date.parse(p.createdAt)<24*3600e3).slice(-99);
  const p={id:uid(),capability:id,version:cap.version,runnerId:runner.id,parameters:params,
@@ -132,6 +135,7 @@ function createJob(args,ctx){
  if(!runnerBy(ctx,p.runnerId))throw error(404,"Runner no longer enrolled");
  const existing=s.jobs.find(j=>j.planId===p.id);
  if(existing)return {job:publicJob(existing),created:false,requires_approval:existing.status==="awaiting_approval"};
+ if(p.capability==="host.reboot"&&s.jobs.some(j=>j.capability===p.capability&&j.runnerId===p.runnerId&&["queued","running"].includes(j.status)))throw error(409,"A reboot request is already active for this host");
  if(s.jobs.length>=200)throw error(409,"Job history limit reached; archive required");
  const j={id:uid(),planId:p.id,capability:p.capability,runnerId:p.runnerId,
   parameters:p.parameters,version:p.version,steps:p.steps.map(x=>({...x})),
@@ -422,6 +426,9 @@ export function runnerHasExecutableFabricWork(runner){
 }
 export function claimJob(runner,supported=null){
  const s=store();
+ let expired=false;
+ for(const j of s.jobs)if(j.runnerId===runner.id&&j.capability==="host.reboot"&&j.status==="queued"&&Date.now()-Date.parse(j.createdAt)>300000){j.status="cancelled";j.completedAt=new Date().toISOString();j.error="Reboot request expired before claim";expired=true;}
+ if(expired)save(s);
  if(s.jobs.some(j=>j.runnerId===runner.id&&j.status==="running"))return {job:null};
  // Carry pre-upgrade approval-pending jobs forward when their runner polls.
  // These are already typed jobs submitted by an authenticated caller.
@@ -429,6 +436,7 @@ export function claimJob(runner,supported=null){
    old.capability!=="firmware.esp_idf.flash")old.status="queued";
  const allowed=supported===null?null:new Set(supported);
  const j=s.jobs.find(x=>x.runnerId===runner.id&&x.status==="queued"&&
+  (x.capability!=="host.reboot"||(allowed?.has("host.reboot")&&runner.managedHost&&!runner.decommission))&&
   (allowed===null||x.steps.every(step=>allowed.has(step.capability))));
  if(!j)return {job:null};
  j.status="running";j.startedAt=new Date().toISOString();
@@ -470,6 +478,8 @@ export function reportJobProgress(runner,args){
 }
 export function reportJob(runner,args){
  const s=store(),j=s.jobs.find(x=>x.id===args.job_id);
+ // A lost ACK must not trigger another reboot or strand its persisted marker.
+ if(j?.runnerId===runner.id&&j.capability==="host.reboot"&&((j.status==="failed"&&args.success===false)||(j.status==="completed"&&args.success===true&&validRebootProof(args.reboot_proof)&&j.rebootProof?.before===args.reboot_proof.before&&j.rebootProof?.after===args.reboot_proof.after)))return {job:publicJob(j)};
  if(!j||j.runnerId!==runner.id||j.status!=="running")throw error(409,"No claimed job for runner");
  if(typeof args.success!=="boolean")throw error(422,"success must be boolean");
  if(typeof args.logs!=="string"||args.logs.length>24000)throw error(422,"Logs exceed limit");
@@ -480,6 +490,10 @@ export function reportJob(runner,args){
  if((args.success&&!steps.every(step=>step.status==="completed"))||
    (!args.success&&!steps.some(step=>step.status==="failed")))
   throw error(422,"Reported status and step outcomes disagree");
+ if(j.capability==="host.reboot"&&args.success){
+  if(!validRebootProof(args.reboot_proof))throw error(422,"Successful reboot requires different valid Linux boot IDs");
+  j.rebootProof={before:args.reboot_proof.before,after:args.reboot_proof.after};
+ }
  // Preserve live output when a terminal report contains no final log summary.
  j.logs=args.logs||j.logs||"";j.steps=steps.map((st,i)=>({index:i,capability:st.capability,status:st.status}));
  j.status=args.success?"completed":"failed";
