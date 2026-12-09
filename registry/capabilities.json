@@ -76,6 +76,27 @@
     ]
   },
   {
+    "id": "host.reboot",
+    "version": "1.0.0",
+    "kind": "action",
+    "risk": "host-modify",
+    "state": "available",
+    "description": "Gracefully reboot one enrolled managed Linux host, only when idle. Refuses active GitHub builds and camera sessions; Fabric jobs run serially. Completion requires authenticated Host Service reconnect and a changed Linux boot ID. Unclaimed requests expire after five minutes. No arbitrary command.",
+    "platforms": [
+      "linux"
+    ],
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "steps": [
+      {
+        "capability": "host.reboot"
+      }
+    ]
+  },
+  {
     "id": "host.power.get",
     "version": "1.0.0",
     "kind": "action",
