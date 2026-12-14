@@ -755,7 +755,7 @@
     "kind": "action",
     "risk": "host-modify",
     "state": "available",
-    "description": "Install fixed camera backend packages in a managed environment on Linux. DepthAI 3.13.0 or generic UVC FFmpeg.",
+    "description": "Verify or repair the Builder-managed FFmpeg H.264 dependency and optionally install the DepthAI 3.13.0 camera SDK. FFmpeg is included by default on Linux Builders.",
     "platforms": [
       "linux"
     ],
