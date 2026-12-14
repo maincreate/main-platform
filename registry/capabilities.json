@@ -881,14 +881,8 @@
         },
         "baud": {
           "type": "string",
-          "enum": [
-            "9600",
-            "57600",
-            "115200",
-            "230400",
-            "460800",
-            "921600"
-          ]
+          "pattern": "^(?:[5-9][0-9]|[1-9][0-9]{2,6}|1[01][0-9]{6}|12000000)$(?![\\s\\S])",
+          "description": "Decimal baud rate from 50 through 12000000; use a rate supported by the connected device and Linux driver."
         },
         "duration_seconds": {
           "type": "string",
@@ -985,14 +979,8 @@
         },
         "baud": {
           "type": "string",
-          "enum": [
-            "9600",
-            "57600",
-            "115200",
-            "230400",
-            "460800",
-            "921600"
-          ]
+          "pattern": "^(?:[5-9][0-9]|[1-9][0-9]{2,6}|1[01][0-9]{6}|12000000)$(?![\\s\\S])",
+          "description": "Decimal baud rate from 50 through 12000000; use a rate supported by the connected device and Linux driver."
         },
         "x0": {
           "type": "string",
@@ -1051,14 +1039,8 @@
         },
         "baud": {
           "type": "string",
-          "enum": [
-            "9600",
-            "57600",
-            "115200",
-            "230400",
-            "460800",
-            "921600"
-          ]
+          "pattern": "^(?:[5-9][0-9]|[1-9][0-9]{2,6}|1[01][0-9]{6}|12000000)$(?![\\s\\S])",
+          "description": "Decimal baud rate from 50 through 12000000; use a rate supported by the connected device and Linux driver."
         },
         "buffer_kib": {
           "type": "string",

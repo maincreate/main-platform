@@ -361,3 +361,15 @@ test("job telemetry is additive, owner-bound, sequenced and terminal-state safe"
  assert.equal(get().logs,"start\n");
  assert.throws(()=>update({sequence:4}),/No claimed job/);
 });
+
+test("serial baud schema accepts bounded custom rates in all shared serial capabilities",()=>{
+ const ids=["device.serial.capture.start","device.serial.capture.rolling.start","device.input.touch"];
+ const manifest=JSON.parse(readFileSync(new URL("../registry/capabilities.json",import.meta.url),"utf8"));
+ for(const id of ids){
+  const baud=manifest.find(c=>c.id===id).parameters.properties.baud;
+  assert.equal(baud.type,"string");assert.equal(baud.enum,undefined);
+  const valid=new RegExp(baud.pattern);
+  for(const v of ["50","9600","115200","921600","1152000","1234567","2000000","5000000","6000000","12000000"])assert.ok(valid.test(v),id+" rejected "+v);
+  for(const v of ["0","49","12000001","-1","+50","00050","1e6"," 9600","9600\n"])assert.ok(!valid.test(v),id+" accepted "+JSON.stringify(v));
+ }
+});
