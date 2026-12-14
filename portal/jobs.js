@@ -123,6 +123,7 @@ function render(){
  table.append(tbody);holder.append(table);
 }
 async function download(asset){
+ if(asset.kind==="diagnostic"){const a=document.createElement("a");a.href="/api/local/diagnostic-assets/"+encodeURIComponent(asset.id);a.download=asset.name;document.body.append(a);a.click();a.remove();return;}
  const chunks=[];let offset=0;
  while(offset<asset.size){
   const chunk=await fabric("maincreate_assets",{action:"get",asset_id:asset.id,offset,length:48*1024});
