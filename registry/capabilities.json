@@ -1093,7 +1093,7 @@
     "kind": "action",
     "risk": "read",
     "state": "available",
-    "description": "Start a diagnostic recording on the Builder: serial-only (no camera or FFmpeg required), camera-only, or both. Include port and baud for serial; include camera_id and sample_fps only when recording video. At least one source is required.",
+    "description": "Start Builder diagnostics; automatically include an attached camera when available. Supply port and baud for serial capture; optionally specify camera_id to choose a camera and sample_fps (default 15). Missing or unavailable camera does not prevent serial evidence collection. At least one working capture source is needed.",
     "platforms": [
       "linux"
     ],
