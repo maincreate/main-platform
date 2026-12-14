@@ -1,17 +1,19 @@
 import {randomBytes,createHash} from "node:crypto";
-import {mkdirSync,existsSync,readFileSync,writeFileSync,renameSync,chmodSync,openSync,writeSync,readSync,closeSync,statSync,rmSync} from "node:fs";
+import {mkdirSync,existsSync,readFileSync,writeFileSync,renameSync,chmodSync,openSync,writeSync,readSync,closeSync,statSync,rmSync,statfsSync,createReadStream} from "node:fs";
+import {Readable} from "node:stream";
 import {join} from "node:path";
 import {verifyFlashEvidence} from "./flash_evidence.mjs";
 
 const root=process.env.MAIN_DATA_DIR||"./.maincreate-data";
 const database=join(root,"fabric.json"),assetDir=join(root,"assets");
 const MAX_ASSET=8*1024*1024,MAX_CHUNK=48*1024,MAX_STORED=80*1024*1024;
+const MAX_DIAGNOSTIC_ASSET=1024*1024*1024,MAX_DIAGNOSTIC_CHUNK=512*1024,MAX_DIAGNOSTIC_STORED=2*1024*1024*1024;
 // The MCP surface is stable. These versioned, curated files define what it can discover.
 // Only adapters implemented in the runner may be marked executable.
 const readManifest=name=>JSON.parse(readFileSync(new URL("../registry/"+name,import.meta.url),"utf8"));
 const CAPS=readManifest("capabilities.json");
 const TOOLKITS=readManifest("toolkits.json");
-const RUNNER_ADAPTERS=new Set(["device.input.touch","device.serial.capture.start","device.serial.capture.rolling.start","device.serial.capture.list","device.serial.capture.read","device.serial.capture.stop","host.snapshot","host.reboot","host.power.get","host.power.set","firmware.esp_idf.build","sdk.arduino_cli.install","sdk.esp_idf.install","firmware.esp_idf.smoke_build","firmware.esp_idf.probe","firmware.esp_idf.backup","firmware.esp_idf.security_preflight","firmware.esp_idf.flash","camera.discover","camera.snapshot","camera.observe","camera.live_sample","camera.record.arm","camera.record.read","camera.record.stop","camera.settings.get","camera.settings.set","sdk.camera.install"]);
+const RUNNER_ADAPTERS=new Set(["device.diagnostics.start","device.diagnostics.status","device.diagnostics.annotate","device.diagnostics.stop","device.diagnostics.list","device.diagnostics.collect","device.input.touch","device.serial.capture.start","device.serial.capture.rolling.start","device.serial.capture.list","device.serial.capture.read","device.serial.capture.stop","host.snapshot","host.reboot","host.power.get","host.power.set","firmware.esp_idf.build","sdk.arduino_cli.install","sdk.esp_idf.install","firmware.esp_idf.smoke_build","firmware.esp_idf.probe","firmware.esp_idf.backup","firmware.esp_idf.security_preflight","firmware.esp_idf.flash","camera.discover","camera.snapshot","camera.observe","camera.live_sample","camera.record.arm","camera.record.read","camera.record.stop","camera.settings.get","camera.settings.set","sdk.camera.install"]);
 function validateRegistry(){
  const ids=new Set();
  for(const c of CAPS){
@@ -80,7 +82,7 @@ function publicJob(j){return {id:j.id,plan_id:j.planId,capability:j.capability,r
  completed_at:j.completedAt||null,steps:j.steps,logs:j.logs||"",asset_ids:j.assetIds||[],
  progress:publicProgress(j),error:j.error||null,...(j.rebootProof?{reboot_proof:j.rebootProof}:{}),target_mac:j.capability==="firmware.esp_idf.flash"?j.parameters?.expected_mac:null};}
 function publicAsset(a){return {id:a.id,name:a.name,mime:a.mime,size:a.size,received:a.received,
- complete:a.complete,sha256:a.complete?a.sha256:null,job_id:a.jobId||null};}
+ complete:a.complete,sha256:a.complete?a.sha256:null,job_id:a.jobId||null,...(a.kind==="diagnostic"?{kind:"diagnostic"}:{})};}
 const rebootBootId=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const validRebootProof=p=>p&&rebootBootId(p.before)&&rebootBootId(p.after)&&p.before!==p.after;
 const recent=r=>r?.lastSeen&&Date.now()-Date.parse(r.lastSeen)<120000&&Date.now()-Date.parse(r.lastSeen)>-120000;
@@ -231,9 +233,10 @@ function reserveAsset(s,size){
   if(j.capability==="firmware.esp_idf.security_preflight")key="security:"+j.runnerId+":"+p.port+":"+p.expected_mac;
   if(key&&!seen.has(key)&&s.assets.some(a=>a.jobId===j.id&&a.complete)){seen.add(key);protectedJobs.add(j.id);}
  }
- let count=s.assets.length,bytes=s.assets.reduce((n,a)=>n+a.size,0);
+ const ordinary=s.assets.filter(a=>a.kind!=="diagnostic");
+ let count=ordinary.length,bytes=ordinary.reduce((n,a)=>n+a.size,0);
  const removed=[],groups=new Map();
- for(const a of s.assets){
+ for(const a of ordinary){
   const key=a.jobId||a.id;
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(a);
@@ -252,18 +255,37 @@ function reserveAsset(s,size){
   for(const a of removed){try{rmSync(assetFile(a.id),{force:true});}catch(e){console.warn("Asset eviction unlink failed",a.id,e.code);}}
  }
 }
-function beginAsset(args,{jobId=null}={}){
+function reserveDiagnosticAsset(s,size){
+ const rows=s.assets.filter(a=>a.kind==="diagnostic").sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
+ const removed=[];let bytes=rows.reduce((n,a)=>n+a.size,0),count=rows.length;
+ for(const a of rows){
+  const job=s.jobs.find(j=>j.id===a.jobId);
+  if(job&&["running","queued","awaiting_approval"].includes(job.status))continue;
+  if(a.complete&&count<5&&bytes+size<=MAX_DIAGNOSTIC_STORED)continue;
+  removed.push(a);count--;bytes-=a.size;
+ }
+ if(count>=5||bytes+size>MAX_DIAGNOSTIC_STORED)throw error(409,"Diagnostic storage busy; bundle retained on Builder");
+ if(removed.length){
+  const ids=new Set(removed.map(a=>a.id));
+  s.assets=s.assets.filter(a=>!ids.has(a.id));for(const j of s.jobs)j.assetIds=(j.assetIds||[]).filter(id=>!ids.has(id));save(s);
+  for(const a of removed){try{rmSync(assetFile(a.id),{force:true});}catch(e){console.warn("Diagnostic cache eviction failed",a.id,e.code);}}
+ }
+ mkdirSync(assetDir,{recursive:true,mode:0o700});
+ const fs=statfsSync(assetDir);
+ if(fs.bavail*fs.bsize<size+256*1024*1024)throw error(409,"Insufficient Platform space; bundle retained on Builder");
+}
+function beginAsset(args,{jobId=null,diagnostic=false}={}){
  const size=args.size;
- if(!Number.isSafeInteger(size)||size<1||size>MAX_ASSET)throw error(422,"Invalid asset size");
+ if(!Number.isSafeInteger(size)||size<1||size>(diagnostic?MAX_DIAGNOSTIC_ASSET:MAX_ASSET))throw error(422,"Invalid asset size");
  if(!bounded(args.name,120)||!awaitName(args.name))throw error(422,"Invalid filename");
  const s=store();
  if(jobId&&!s.jobs.some(j=>j.id===jobId&&j.status==="running"))throw error(409,"Job not running");
- reserveAsset(s,size);
+ if(diagnostic)reserveDiagnosticAsset(s,size);else reserveAsset(s,size);
  const asset={id:uid(),name:args.name,mime:bounded(args.mime,80)?args.mime:"application/octet-stream",
-  size,received:0,complete:false,createdAt:new Date().toISOString(),jobId};
+  size,received:0,complete:false,createdAt:new Date().toISOString(),jobId,...(diagnostic?{kind:"diagnostic"}:{})};
  mkdirSync(assetDir,{recursive:true,mode:0o700});
  const fd=openSync(assetFile(asset.id),"wx",0o600);closeSync(fd);
- s.assets.push(asset);save(s);return {asset:publicAsset(asset),max_chunk_bytes:MAX_CHUNK};
+ s.assets.push(asset);save(s);return {asset:publicAsset(asset),max_chunk_bytes:diagnostic?MAX_DIAGNOSTIC_CHUNK:MAX_CHUNK};
 }
 const awaitName=s=>/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(s)&&!s.includes("..");
 function chunkAsset(args){
@@ -273,20 +295,34 @@ function chunkAsset(args){
  if(typeof args.content_base64!=="string"||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(args.content_base64))
   throw error(422,"Invalid base64 upload");
  const chunk=Buffer.from(args.content_base64,"base64");
- if(chunk.length<1||chunk.length>MAX_CHUNK||a.received+chunk.length>a.size)
+ if(chunk.length<1||chunk.length>(a.kind==="diagnostic"?MAX_DIAGNOSTIC_CHUNK:MAX_CHUNK)||a.received+chunk.length>a.size)
   throw error(422,"Upload chunk size exceeds bounds");
  const fd=openSync(assetFile(a.id),"r+");
- try{writeSync(fd,chunk,0,chunk.length,a.received);}finally{closeSync(fd);}
+ try{if(writeSync(fd,chunk,0,chunk.length,a.received)!==chunk.length)throw error(503,"Short asset write");}finally{closeSync(fd);}
  a.received+=chunk.length;save(s);
  return {asset_id:a.id,received:a.received,remaining:a.size-a.received};
+}
+function hashDiagnosticFile(a){
+ const fd=openSync(assetFile(a.id),"r"),h=createHash("sha256"),buffer=Buffer.alloc(512*1024);
+ let total=0;
+ try{for(;;){const n=readSync(fd,buffer,0,buffer.length,null);if(n===0)break;h.update(buffer.subarray(0,n));total+=n;}}finally{closeSync(fd);}
+ if(total!==a.size)throw error(503,"Diagnostic asset file size mismatch");
+ return h.digest("hex");
+}
+export function diagnosticDownload(id){
+ const a=store().assets.find(x=>x.id===id&&x.complete&&x.kind==="diagnostic");
+ if(!a)throw error(404,"Diagnostic bundle not found");
+ const file=assetFile(a.id);
+ if(statSync(file).size!==a.size)throw error(503,"Diagnostic bundle truncated");
+ return new Response(Readable.toWeb(createReadStream(file)),{headers:{"content-type":"application/zip","content-length":String(a.size),"content-disposition":"attachment; filename=\"support-"+a.id+".zip\"","cache-control":"no-store","x-content-type-options":"nosniff"}});
 }
 function finishAsset(args){
  const s=store(),a=s.assets.find(x=>x.id===args.asset_id);
  if(!a)throw error(404,"Asset not found");
  if(a.complete)return {asset:publicAsset(a)};
  if(a.received!==a.size)throw error(409,"Asset upload incomplete");
- const hash=sha(readFileSync(assetFile(a.id)));
- if(args.sha256&&args.sha256!==hash)throw error(422,"Asset digest mismatch");
+ const hash=a.kind==="diagnostic"?hashDiagnosticFile(a):sha(readFileSync(assetFile(a.id)));
+ if((a.kind==="diagnostic"&&!/^[a-f0-9]{64}$/.test(args.sha256||""))||(args.sha256&&args.sha256!==hash))throw error(422,"Asset digest mismatch");
  a.complete=true;a.sha256=hash;save(s);
  if(a.jobId){
   const j=s.jobs.find(x=>x.id===a.jobId);
@@ -531,7 +567,11 @@ export function agentAsset(runner,args){
   if(!asset||!source.assetIds.includes(asset.id))throw error(404,"Source artifact incomplete");
   return getAsset({asset_id:asset.id,offset:args.offset,length:args.length});
  }
- if(args.action==="begin")return beginAsset(args,{jobId});
+ if(args.action==="begin"){
+  const diagnostic=j.capability==="device.diagnostics.collect"&&args.name==="support.zip"&&args.mime==="application/zip";
+  if(j.capability==="device.diagnostics.collect"&&!diagnostic)throw error(422,"Diagnostic collection accepts only support.zip");
+  return beginAsset(args,{jobId,diagnostic});
+ }
  const asset=s.assets.find(a=>a.id===args.asset_id&&a.jobId===jobId);
  if(!asset)throw error(403,"Asset not owned by running job");
  if(args.action==="chunk")return chunkAsset(args);

@@ -5,7 +5,7 @@ import {join} from "node:path";
 import {loggingConfig,validateLogging,inheritedLogging,recordLoggingAck,loggingView,configureLogging,emitLog,sendLog} from "./remote_logging.mjs";
 import {HOST_RELEASE,supportsRemoteHostUpgrade,hostDistributionRoute,adminHostRoute,agentHostRoute,removalActivity,queueManagedHostUpgrade,pendingHostUpgrade} from "./host_routes.mjs";
 import {storageRoute} from "./storage.mjs";
-import {fabricCall,approveJob,claimJob,reportJob,reportJobProgress,agentAsset,fabricStats,runnerHasExecutableFabricWork,runnerHasActiveFabricWork,importReviewedFirmwareBuild,observedFlashIdentity,findDeploymentEvidence,activeDeviceFlash} from "./fabric.mjs";
+import {diagnosticDownload,fabricCall,approveJob,claimJob,reportJob,reportJobProgress,agentAsset,fabricStats,runnerHasExecutableFabricWork,runnerHasActiveFabricWork,importReviewedFirmwareBuild,observedFlashIdentity,findDeploymentEvidence,activeDeviceFlash} from "./fabric.mjs";
 import {decodeFirmwareZip,validateExpressionArtifacts} from "./github_firmware_import.mjs";
 import {fetchVerifiedExpressionFirmware} from "./firmware_deployment_source.mjs";
 import {reportDevices,listDevices,renameDevice,deviceOverview} from "./devices.mjs";
@@ -288,10 +288,10 @@ function authorized(req,mutation=false) {
   if(mutation && !equal(req.headers.get("x-maincreate-csrf")||"",s.csrf))return deny(403,"CSRF token required");
   return null;
 }
-async function body(req) {
+async function body(req,maxBytes=85000) {
   if(!(req.headers.get("content-type")||"").toLowerCase().startsWith("application/json"))throw new Error("JSON required");
   const raw=await req.text();
-  if(raw.length>85000)throw new Error("Request too large");
+  if(raw.length>maxBytes)throw new Error("Request too large");
   const obj=JSON.parse(raw);
   if(!obj||typeof obj!=="object"||Array.isArray(obj))throw new Error("JSON object required");
   return obj;
@@ -542,6 +542,12 @@ export async function localRoute(req) {
       headers:{"content-type":"image/png","cache-control":"public, max-age=86400",
         "x-content-type-options":"nosniff"}
     });
+  if(path.startsWith("/api/local/diagnostic-assets/")&&method==="GET"){
+    const denied=authorized(req);if(denied)return denied;
+    const id=path.slice("/api/local/diagnostic-assets/".length);
+    if(!/^[a-f0-9]{32}$/.test(id))return deny(404,"Diagnostic bundle not found");
+    try{return diagnosticDownload(id);}catch(e){return deny(e.status||503,e.message);}
+  }
   const distributedHostAsset=hostDistributionRoute(req);if(distributedHostAsset)return distributedHostAsset;
   if(path==="/"&&method==="GET"&&privateApp){
     if(!session(req))return new Response(null,{status:302,headers:{"location":"/setup","cache-control":"no-store"}});
@@ -1615,7 +1621,7 @@ export async function localRoute(req) {
       catch(e){return deny(e.status||422,e.message);}
     }
     if(["/api/agent/jobs/claim","/api/agent/jobs/complete","/api/agent/jobs/progress","/api/agent/assets"].includes(path)&&method==="POST"){
-      const b=await body(req),s=state(),token=(req.headers.get("authorization")||"").replace(/^Bearer /i,"");
+      const b=await body(req,path==="/api/agent/assets"?750000:85000),s=state(),token=(req.headers.get("authorization")||"").replace(/^Bearer /i,"");
       const runner=s.runners.find(x=>x.id===b.id&&equal(x.tokenHash,digest(token)));
       if(!runner)return deny(401,"Invalid runner token");
       try{
