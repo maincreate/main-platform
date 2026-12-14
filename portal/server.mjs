@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import {Readable} from "node:stream";
+import {pipeline} from "node:stream/promises";
 import {installConsoleForwarding,emitLog} from "../controller/remote_logging.mjs";
 import {initializeRemoteLogging} from "../controller/routes.mjs";
 import { localRoute, hasLocalAdminSession, initializeFirstRun, refreshProjectMonitoring, resumeSavedAiConnection } from "../controller/routes.mjs";
@@ -45,9 +47,11 @@ const server = createServer(async (req, res) => {
     if (!req.url?.startsWith("/")) return reject(res, 400, "Invalid request path");
     const chunks = [];
     let total = 0;
+    const requestPath=new URL(req.url,"http://localhost").pathname;
+    const bodyLimit=requestPath==="/api/agent/assets"?750000:85000;
     for await (const chunk of req) {
       total += chunk.length;
-      if (total > 85000) return reject(res, 413, "Request body too large");
+      if (total > bodyLimit) return reject(res, 413, "Request body too large");
       chunks.push(chunk);
     }
     const options = {method, headers:req.headers};
@@ -57,6 +61,7 @@ const server = createServer(async (req, res) => {
     if(localResponse && method==="POST" && !new URL(request.url).pathname.startsWith("/api/agent/"))emitLog(localResponse.status>=400?"warn":"info","api","API request",{method,status:localResponse.status,route:new URL(request.url).pathname});
     if (localResponse) {
       res.writeHead(localResponse.status, Object.fromEntries(localResponse.headers.entries()));
+      if(method==="GET"&&requestPath.startsWith("/api/local/diagnostic-assets/")&&localResponse.ok&&localResponse.body){await pipeline(Readable.fromWeb(localResponse.body),res);return;}
       return method === "HEAD" ? res.end() : res.end(Buffer.from(await localResponse.arrayBuffer()));
     }
     // Login protects the application dashboard, not just the configuration API.
