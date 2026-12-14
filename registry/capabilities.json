@@ -1093,7 +1093,7 @@
     "kind": "action",
     "risk": "read",
     "state": "available",
-    "description": "Start one explicit diagnostic session; record selected camera and/or serial to persistent Builder storage. At least one source is required; source-specific settings are required when selected.",
+    "description": "Start a diagnostic recording on the Builder: serial-only (no camera or FFmpeg required), camera-only, or both. Include port and baud for serial; include camera_id and sample_fps only when recording video. At least one source is required.",
     "platforms": [
       "linux"
     ],
